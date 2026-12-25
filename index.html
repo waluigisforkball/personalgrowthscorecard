@@ -167,7 +167,7 @@ const dec=t=>new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g,'')),
 const GERR={401:'GitHub did not accept the key. It may have expired.',403:'The key does not have permission. It needs Contents set to Read and write.',404:'Could not find that repository. Check the name and that the key includes it.'};
 async function gh(c,path,opt={}){let x;try{x=await fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}${path}`,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json'}})}catch(e){throw{offline:true,msg:'Could not reach GitHub. Check your connection.'}}
  if(!x.ok)throw{status:x.status,msg:GERR[x.status]||`GitHub had a problem (${x.status}). Try again later.`};return x.json()}
-async function remote(c){try{const f=await gh(c,'/contents/scorecard.json');let o=null;try{o=JSON.parse(dec(f.content))}catch(e){}if(!validData(o))throw{msg:'The saved file on GitHub could not be read.'};return{sha:f.sha,data:o}}catch(e){if(e.status===404)return null;throw e}}
+async function remote(c,path='scorecard.json'){try{const f=await gh(c,'/contents/'+path);let o=null;try{o=JSON.parse(dec(f.content))}catch(e){}if(!validData(o))throw{msg:'The saved file on GitHub could not be read.'};return{sha:f.sha,data:o}}catch(e){if(e.status===404)return null;throw e}}
 /* Replace what is on this phone with the GitHub copy, without marking it as a new change. */
 function adopt(r){S=hydrate(r.data);localStorage.setItem(KEY,JSON.stringify(S));loadError=false;G.sha=r.sha;G.dirty=false;G.last=Date.now();G.err='';saveG();vw=curWk();render()}
 const pickRemote=r=>confirm(`GitHub has a saved scorecard from ${new Date(r.data.updated||0).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} with ${plural(doneCount(r.data),'finished week')}. This phone has ${plural(doneCount(S),'finished week')}.\n\nOK: use the GitHub copy.\nCancel: keep what is on this phone.`);
@@ -190,6 +190,36 @@ async function sync(manual){
   G.last=Date.now();G.err='';if(manual)toast('Saved to GitHub')}
  catch(e){if(!G)return;if(e.status===409||e.status===422)again=true;else if(!e.offline)G.err=e.msg||'Saving to GitHub did not work.';if(manual)toast(e.msg||'Saving to GitHub did not work.')}
  finally{busy=false;if(G){saveG();if(again){clearTimeout(pushT);pushT=setTimeout(sync,4000)}if(!editing()&&(tab==='settings'||tab==='week'))render()}}}
+const putFile=(path,data,message,sha)=>gh(G,'/contents/'+path,{method:'PUT',body:JSON.stringify({message,content:enc(JSON.stringify(data)),...(sha?{sha}:{})})});
+const archiveNow=async()=>{const d=new Date(),t=[d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join('');const path=`archive/scorecard-${today()}-${t}.json`;await putFile(path,S,'Archive scorecard');const c=await remote(G,path);if(!c||JSON.stringify(c.data)!==JSON.stringify(S))throw{msg:'The archive copy could not be confirmed.'}};
+/* A cleared copy. With keep on, targets, dates, milestones, epics and starting numbers stay. */
+function clearedCopy(keep){const d=defaults();if(!keep)return{...d,installHint:S.installHint,updated:Date.now()};
+ const c=JSON.parse(JSON.stringify(S));Object.assign(c,{weeks:{},months:{},glass:d.glass,updated:Date.now()});c.milestones.forEach(m=>delete m.done);for(const q in c.epics)delete c.epics[q].note;c.settings.jobDone=false;return c}
+function swapIn(n,msg){S=hydrate(n);localStorage.setItem(KEY,JSON.stringify(S));loadError=false;vw=curWk();rep.w=vw;rep.m=vw.slice(0,7);rep.q=qOf(rep.m);closeSheet();render();scrollTo(0,0);toast(msg)}
+function clearSheet(){sheet(head('Clear everything')+`<p>This removes every check-in, monthly number, glass piece, session and idea.</p><p class="muted sm mt">${G?`A full copy goes into the archive folder in ${esc(G.repo)} first. If that copy can't be saved, nothing is cleared.`:'GitHub is not connected, so there will be no archive. Export a backup first if you might want this back.'}</p>
+ <form data-f="clear" autocomplete="off"><label class="row mt"><span class="grow">Keep my targets, milestones and starting numbers</span><input type="checkbox" class="sw" name="keep" checked></label><label class="f">Type CLEAR to confirm<input name="word" autocapitalize="characters" autocorrect="off" spellcheck="false"></label><p class="err" hidden></p><button class="btn mt" style="background:#b3261e;color:#fff">Clear everything</button><button type="button" class="btn alt" data-a="close">Cancel</button></form>`)}
+async function clearAll(d,fail,btn){
+ if(d.word.trim().toUpperCase()!=='CLEAR')return fail('Type CLEAR to confirm.');
+ const n=clearedCopy(!!d.keep);if(!G){swapIn(n,'Cleared');return}
+ if(busy)return fail('Still saving your last change. Try again in a moment.');
+ busy=true;clearTimeout(pushT);btn.disabled=true;btn.textContent='Archiving…';
+ try{await archiveNow();const cur=await gh(G,'/contents/scorecard.json').catch(e=>{if(e.status===404)return null;throw e});
+  const f=await putFile('scorecard.json',n,'Clear scorecard',cur?.sha);Object.assign(G,{sha:f.content.sha,dirty:false,last:Date.now(),err:''});saveG();swapIn(n,'Cleared. A copy is in your archive.')}
+ catch(e){fail((e.msg||'That did not work.')+' Nothing was cleared.');btn.disabled=false;btn.textContent='Clear everything';if(G.dirty)pushT=setTimeout(sync,4000)}
+ finally{busy=false}}
+async function archiveSheet(){
+ sheet(head('Archive')+'<p class="muted">Loading…</p>');let h;
+ try{const l=(await gh(G,'/contents/archive').catch(e=>{if(e.status===404)return[];throw e})).filter(f=>f.name.endsWith('.json')).sort((a,b)=>a.name<b.name?1:-1);
+  h=l.length?`<p class="muted sm">Restoring replaces what is in the app now. The current version is archived first.</p><div class="card list mt">${l.map(f=>{const m=f.name.match(/(\d{4}-\d\d-\d\d)-(\d\d)(\d\d)/),t=m?new Date(m[1]+'T'+m[2]+':'+m[3]).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}):f.name;return`<div class="row"><span class="grow">${esc(t)}</span><button class="link" data-a="restore" data-x="${esc(f.name)}" aria-label="Restore ${esc(t)}">Restore</button></div>`}).join('')}</div>`:'<p class="muted">Nothing archived yet. Clearing the app puts a copy here.</p>'}
+ catch(e){h=`<p class="err">${esc(e.msg||'Could not load the archive.')}</p>`}
+ if($('#sheet').open)sheet(head('Archive')+h)}
+async function restore(name,b){
+ if(busy)return toast('Still saving your last change. Try again in a moment.');
+ busy=true;clearTimeout(pushT);b.disabled=true;b.textContent='Loading…';let ok=false;
+ try{const f=await remote(G,'archive/'+encodeURIComponent(name));if(!f)throw{msg:'That archive is no longer there.'};
+  if(confirm(`Restore this copy? It has ${plural(doneCount(f.data),'finished week')}.`)){if(hasData(S))await archiveNow();swapIn(f.data,'Restored');ok=true}}
+ catch(e){toast(e.msg||'Could not restore that copy.')}
+ finally{busy=false;if(b.isConnected){b.disabled=false;b.textContent='Restore'}if(ok)save();else if(G?.dirty)pushT=setTimeout(sync,4000)}}
 function syncStatus(){return G.err?`<p class="err" style="margin:0">${esc(G.err)}</p>`:`<p class="muted sm">${G.dirty?'Changes waiting to save.':'Everything is saved.'}${G.last?` Last saved ${new Date(G.last).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}.`:''}</p>`}
 function githubSheet(){sheet(head('Save to GitHub')+`<p class="muted sm">Use a private repository made only for this data. The key stays on this phone and is never put in backups.</p><form data-f="github" autocomplete="off">${fld('GitHub username','owner',G?.owner,'autocapitalize="off" autocorrect="off" spellcheck="false" required')}${fld('Private repository name','repo',G?.repo||'scorecard-data','autocapitalize="off" autocorrect="off" spellcheck="false" required')}<label class="f">Access key<input name="token" type="password" autocomplete="off" required></label><p class="err" hidden></p><button class="btn mt">Connect</button></form>`)}
 async function connect(d,fail,btn){
@@ -413,8 +443,9 @@ function vSettings(){
  h+=`<button class="btn alt" data-a="addGoal">Add a goal</button>
  <h2>Milestones</h2><div class="card list">${S.milestones.map(m=>`<button class="row" data-a="editMs" data-x="${m.id}"><span class="grow">${esc(m.t)}<span class="muted sm" style="display:block">${m.done?'Done':'Due'} ${fmt(m.done||m.due)}</span></span><span class="muted">›</span></button>`).join('')}</div><button class="btn alt" data-a="editMs" data-x="">Add a milestone</button>
  <h2>More</h2><div class="card list"><button class="row" data-a="setup"><span class="grow">Starting numbers and goals</span><span class="muted">›</span></button><button class="row" data-a="grading"><span class="grow">Grading and dates</span><span class="muted">›</span></button></div>
- <h2>Save to GitHub</h2><div class="card">${G?`<h3 style="overflow-wrap:anywhere">${esc(G.owner)}/${esc(G.repo)}</h3>${syncStatus()}<button class="btn mt" data-a="syncNow">Save now</button><button class="btn alt" data-a="github">Change key or repository</button><button class="btn bad" data-a="disconnect">Disconnect</button>`:`<p class="muted sm">Saves automatically to a private repository, so you can get everything back if this phone loses it.</p><button class="btn mt" data-a="github">Connect GitHub</button>`}</div>
- <h2>Backup file</h2><div class="card"><p class="muted sm">${G?'An extra copy you can keep in Files.':'Your entries live only on this phone.'} ${S.lastBackup?'Last backup '+fmt(S.lastBackup)+'.':'No backup yet.'}</p><button class="btn mt" data-a="export">Export backup</button><button class="btn alt" data-a="import">Import backup</button><button class="btn bad" data-a="reset">Erase everything</button></div>`;
+ <h2>Save to GitHub</h2><div class="card">${G?`<h3 style="overflow-wrap:anywhere">${esc(G.owner)}/${esc(G.repo)}</h3>${syncStatus()}<button class="btn mt" data-a="syncNow">Save now</button><button class="btn alt" data-a="archive">Restore from archive</button><button class="btn alt" data-a="github">Change key or repository</button><button class="btn bad" data-a="disconnect">Disconnect</button>`:`<p class="muted sm">Saves automatically to a private repository, so you can get everything back if this phone loses it.</p><button class="btn mt" data-a="github">Connect GitHub</button>`}</div>
+ <h2>Backup file</h2><div class="card"><p class="muted sm">${G?'An extra copy you can keep in Files.':'Your entries live only on this phone.'} ${S.lastBackup?'Last backup '+fmt(S.lastBackup)+'.':'No backup yet.'}</p><button class="btn mt" data-a="export">Export backup</button><button class="btn alt" data-a="import">Import backup</button></div>
+ <h2>Start over</h2><div class="card"><p class="muted sm">Clears out your entries. You confirm on the next screen.</p><button class="btn bad mt" data-a="clearAll">Clear everything</button></div>`;
  return h}
 const fld=(l,n,v,a='')=>`<label class="f">${l}<input name="${n}" value="${esc(v??'')}" ${a}></label>`,NUM='inputmode="decimal"';
 function goalSheet(id){const g=S.settings.goals.find(x=>x.id===id),n=!g,x=g||{};
@@ -466,7 +497,7 @@ const A={
  delMs(x){if(confirm('Delete this milestone?')){S.milestones=S.milestones.filter(m=>m.id!==x);save();closeSheet();render()}},
  github:githubSheet,syncNow(){sync(true)},disconnect(){if(confirm('Stop saving to GitHub? Your entries stay on this phone and in the repository.')){G=null;saveG();render()}},
  export:exportData,import(){$('#file').click()},
- reset(){if(confirm('Erase all entries and settings on this phone? This cannot be undone.'+(G?' GitHub saving will be disconnected and the copy there will stay.':''))&&confirm('Last check. Erase everything?')){G=null;saveG();S=defaults();save();vw=curWk();render();toast('Erased')}}};
+ clearAll:clearSheet,archive:archiveSheet,restore};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.x,b)});
 document.addEventListener('input',e=>{if(e.target.dataset.i==='val'){const n=num(e.target.value);setVal(n===0&&evalGoal(cfgOf(F.wk).goals.find(g=>g.id===F.steps[F.i]),F.wk).type==='weight'?null:n)}});
 document.addEventListener('change',e=>{const t=e.target,x=t.dataset.x;
@@ -474,7 +505,7 @@ document.addEventListener('change',e=>{const t=e.target,x=t.dataset.x;
  if(t.dataset.c==='goal'){S.settings.goals.find(g=>g.id===x).on=t.checked;refreshSnap();save();render()}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),x=f.dataset.x,fail=m=>{const p=f.querySelector('.err');p.textContent=m;p.hidden=false};
  const done=()=>{save();closeSheet();if($('#flow').open)drawFlow();render()};
- if(f.dataset.f==='github')return connect(d,fail,f.querySelector('.btn'));
+ if(f.dataset.f==='github')return connect(d,fail,f.querySelector('.btn'));if(f.dataset.f==='clear')return clearAll(d,fail,f.querySelector('.btn'));
  ({session(){const n=num(d.min),t=d.next.trim();if(!n)return fail('Enter the minutes.');if(!d.date)return fail('Pick a date.');if(!t)return fail('Add a next step so you know where to pick up.');
    const p=S.glass.current;p.sessions.push({date:d.date,min:Math.round(n),stage:+d.stage,next:t});p.stage=+d.stage;p.next=t;done();toast('Session saved')},
   piece(){const n=d.name.trim();if(!n)return fail('Give it a name.');startPiece(n);done()},
