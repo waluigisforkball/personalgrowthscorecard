@@ -87,6 +87,7 @@ label.f textarea{min-height:76px;resize:vertical}
 .stages button.past{background:#d5e2fb;color:#1c4390}.stages button.now{background:#2559b8;color:#fff}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.chips button{min-height:44px;padding:8px 14px;border-radius:12px;background:var(--card);font-weight:600;font-size:15px;max-width:100%;overflow-wrap:anywhere}.chips button[aria-pressed=true]{background:var(--accent);color:var(--on)}
 .addtag{display:flex;gap:8px;margin-top:10px}.addtag input{flex:1;min-width:0;min-height:48px;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card)}.addtag .btn{width:auto}
+.strip{display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding-bottom:4px}.strip button,.strip.full div{flex:none;width:84px;height:84px;border-radius:12px;overflow:hidden;background:var(--fill);padding:0}.strip img{width:100%;height:100%;object-fit:cover;display:block}.strip img:not([src]){visibility:hidden}.strip .gone{background:repeating-linear-gradient(45deg,var(--fill),var(--fill) 6px,var(--line) 6px,var(--line) 12px)}.strip.full div{width:100%;height:auto;min-height:160px}.strip.full img{height:auto;max-height:62dvh;object-fit:contain}
 .next{border-left:4px solid #e39b12;padding:2px 0 2px 12px;margin-top:12px;overflow-wrap:anywhere}
 .chart{display:block;width:100%;height:auto;margin-top:10px}.chart text{font:12px -apple-system,system-ui,sans-serif;fill:var(--muted)}
 .mt{margin-top:14px}
@@ -127,7 +128,7 @@ const money=n=>'$'+Math.round(n).toLocaleString('en-US');
 const CATS={health:{n:'Health',c:['#1f9d6b','#4fbd8b']},money:{n:'Money',c:['#e39b12','#f4bd45']},creative:{n:'Creative',c:['#2f62d0','#6790ec']},career:{n:'Career',c:['#c43a55','#e06c83']},bonus:{n:'Side quests',c:['#8052c4','#a583db']}};
 const CK=['health','money','creative','career'];
 const STAGES=['Design','Pattern','Cutting','Grinding','Foiling','Soldering','Finishing'];
-const defaults=()=>({v:1,rules:2,tags:{tools:['After Effects','Cinema 4D','Blender','Motion'],projects:[]},
+const defaults=()=>({v:1,rules:3,tags:{tools:['After Effects','NLE','Cinema 4D','Animate','Blender','Photoshop','Illustrator'],projects:[]},finished:[],
  settings:{start:'2027-01-04',jobDate:'2027-05-01',jobDone:false,cut:{B:75,C:60,D:40},weights:{health:1,money:2,creative:1,career:1},bonusPts:3,debtTarget:null,
   goals:[
    {id:'cardio',cat:'health',name:'Cardio',q:'How many cardio minutes?',type:'min',target:150,on:true,lock:true},
@@ -152,13 +153,16 @@ const defaults=()=>({v:1,rules:2,tags:{tools:['After Effects','Cinema 4D','Blend
  setup:false,lastBackup:null,installHint:true});
 const KEY='scorecard2027';
 /* Older saves graded glass by sessions and had different money and career goals. */
-function migrate(o){if(o.rules>=2||!Array.isArray(o.settings?.goals))return o;
+function migrate(o){o=migrate2(o);if(o.rules>=3||!Array.isArray(o.settings?.goals))return o;
+ const old=['After Effects','Cinema 4D','Blender','Motion'],t=o.tags?.tools||[];
+ return{...o,rules:3,tags:{projects:[],...o.tags,tools:[...new Set([...defaults().tags.tools,...t.filter(n=>!old.includes(n))])]}}}
+function migrate2(o){if(o.rules>=2||!Array.isArray(o.settings?.goals))return o;
  o=JSON.parse(JSON.stringify(o));const N=id=>defaults().settings.goals.find(g=>g.id===id);
  o.settings.goals=o.settings.goals.flatMap(g=>g.id==='glass'?[{...N('glass'),name:g.name,target:Math.round((g.target||2)*(g.minLen||45))}]:g.id==='motion'?[{...g,partial:true,page2:'motion'}]:g.id==='resume'?[{...N('move'),on:g.on}]:g.id==='moneycheck'?[N('spend'),{...N('basics'),on:g.on}]:g.id==='ontime'?[]:g.id==='strength'&&!o.settings.goals.some(x=>x.id==='stretch')?[g,N('stretch')]:[g]);
  const st=monday(o.settings.start||'2027-01-04'),m=monday(today()),cur=m<st?st:m;
  for(const k in o.weeks||{}){const w=o.weeks[k];if(k===cur)delete w.snap;if(!w.snap&&(w.v.moneycheck!==undefined||w.v.ontime!==undefined))w.v.basics=!!w.v.moneycheck&&w.v.ontime!==false}
  o.rules=2;return o}
-function hydrate(o){o=migrate(o);const d=defaults(),s={...d,...o};s.tags={...d.tags,...o.tags};s.settings={...d.settings,...o.settings};s.settings.cut={...d.settings.cut,...s.settings.cut};s.settings.weights={...d.settings.weights,...s.settings.weights};s.glass={...d.glass,...o.glass};return s}
+function hydrate(o){o=migrate(o);const d=defaults(),s={...d,...o};s.tags={...d.tags,...o.tags};s.settings={...d.settings,...o.settings};s.settings.cut={...d.settings.cut,...s.settings.cut};s.settings.weights={...d.settings.weights,...s.settings.weights};s.glass={...d.glass,...o.glass};for(const p of[s.glass.current,...s.glass.past])for(const x of p?.sessions||[])x.id??=uid();return s}
 let loadError=false;
 let S=(()=>{let raw=null;try{raw=localStorage.getItem(KEY);return raw?hydrate(JSON.parse(raw)):defaults()}catch(e){loadError=true;try{if(raw)localStorage.setItem(KEY+'-damaged',raw)}catch(_){}return defaults()}})();
 function save(){S.updated=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));loadError=false;markDirty();return true}catch(e){toast('Could not save on this device. Export a backup in Settings.');return false}}
@@ -170,9 +174,9 @@ let G=(()=>{try{return JSON.parse(localStorage.getItem(GKEY))}catch(e){return nu
 const saveG=()=>{try{G?localStorage.setItem(GKEY,JSON.stringify(G)):localStorage.removeItem(GKEY)}catch(e){}};
 const isObj=o=>o&&typeof o==='object'&&!Array.isArray(o);
 const validData=o=>isObj(o)&&o.v===1&&isObj(o.weeks)&&isObj(o.months)&&isObj(o.settings)&&Array.isArray(o.settings.goals)&&Array.isArray(o.milestones)&&Array.isArray(o.glass?.past)&&Array.isArray(o.glass?.ideas);
-const hasData=o=>!!(o.setup||Object.keys(o.weeks).length||Object.keys(o.months).length||o.glass.current||o.glass.past.length||o.glass.ideas.length);
+const hasData=o=>!!(o.setup||Object.keys(o.weeks).length||Object.keys(o.months).length||o.glass.current||o.glass.past.length||o.glass.ideas.length||o.finished?.length);
 const doneCount=o=>Object.values(o.weeks).filter(w=>w.done).length;
-const enc=t=>{const b=new TextEncoder().encode(t);let x='';for(let i=0;i<b.length;i+=8192)x+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(x)};
+const b64=b=>{let x='';for(let i=0;i<b.length;i+=8192)x+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(x)},enc=t=>b64(new TextEncoder().encode(t));
 const dec=t=>new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g,'')),c=>c.charCodeAt(0)));
 const GERR={401:'GitHub did not accept the key. It may have expired.',403:'The key does not have permission. It needs Contents set to Read and write.',404:'Could not find that repository. Check the name and that the key includes it.'};
 async function gh(c,path,opt={}){let x;try{x=await fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}${path}`,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json'}})}catch(e){throw{offline:true,msg:'Could not reach GitHub. Check your connection.'}}
@@ -197,6 +201,7 @@ async function sync(manual){
   if(G.dirty){const at=rev,o={message:'Update scorecard',content:enc(JSON.stringify(S))};if(G.sha)o.sha=G.sha;
    const f=await gh(G,'/contents/scorecard.json',{method:'PUT',body:JSON.stringify(o)});if(!G)return;
    G.sha=f.content.sha;if(at===rev)G.dirty=false;else again=true}
+  await uploadPhotos();if(!G)return;
   G.last=Date.now();G.err='';if(manual)toast('Saved to GitHub')}
  catch(e){if(!G)return;if(e.status===409||e.status===422)again=true;else if(!e.offline)G.err=e.msg||'Saving to GitHub did not work.';if(manual)toast(e.msg||'Saving to GitHub did not work.')}
  finally{busy=false;if(G){saveG();if(again){clearTimeout(pushT);pushT=setTimeout(sync,4000)}if(!editing()&&(tab==='settings'||tab==='week'))render()}}}
@@ -204,9 +209,9 @@ const putFile=(path,data,message,sha)=>gh(G,'/contents/'+path,{method:'PUT',body
 const archiveNow=async()=>{const d=new Date(),t=[d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join('');const path=`archive/scorecard-${today()}-${t}.json`;await putFile(path,S,'Archive scorecard');const c=await remote(G,path);if(!c||JSON.stringify(c.data)!==JSON.stringify(S))throw{msg:'The archive copy could not be confirmed.'}};
 /* A cleared copy. With keep on, targets, dates, milestones, epics and starting numbers stay. */
 function clearedCopy(keep){const d=defaults();if(!keep)return{...d,installHint:S.installHint,updated:Date.now()};
- const c=JSON.parse(JSON.stringify(S));Object.assign(c,{weeks:{},months:{},glass:d.glass,updated:Date.now()});c.milestones.forEach(m=>delete m.done);for(const q in c.epics)delete c.epics[q].note;c.settings.jobDone=false;return c}
+ const c=JSON.parse(JSON.stringify(S));Object.assign(c,{weeks:{},months:{},glass:d.glass,finished:[],tags:{...c.tags,projects:[]},updated:Date.now()});c.milestones.forEach(m=>delete m.done);for(const q in c.epics)delete c.epics[q].note;c.settings.jobDone=false;return c}
 function swapIn(n,msg){S=hydrate(n);localStorage.setItem(KEY,JSON.stringify(S));loadError=false;vw=curWk();rep.w=vw;rep.m=vw.slice(0,7);rep.q=qOf(rep.m);closeSheet();render();scrollTo(0,0);toast(msg)}
-function clearSheet(){sheet(head('Clear everything')+`<p>This removes every check-in, monthly number, glass piece, session and idea.</p><p class="muted sm mt">${G?`A full copy goes into the archive folder in ${esc(G.repo)} first. If that copy can't be saved, nothing is cleared.`:'GitHub is not connected, so there will be no archive. Export a backup first if you might want this back.'}</p>
+function clearSheet(){sheet(head('Clear everything')+`<p>This removes every check-in, monthly number, glass piece, motion project, session and idea. Photo files stay in your private repository.</p><p class="muted sm mt">${G?`A full copy goes into the archive folder in ${esc(G.repo)} first. If that copy can't be saved, nothing is cleared.`:'GitHub is not connected, so there will be no archive. Export a backup first if you might want this back.'}</p>
  <form data-f="clear" autocomplete="off"><label class="row mt"><span class="grow">Keep my targets, milestones and starting numbers</span><input type="checkbox" class="sw" name="keep" checked></label><label class="f">Type CLEAR to confirm<input name="word" autocapitalize="characters" autocorrect="off" spellcheck="false"></label><p class="err" hidden></p><button class="btn mt" style="background:#b3261e;color:#fff">Clear everything</button><button type="button" class="btn alt" data-a="close">Cancel</button></form>`)}
 async function clearAll(d,fail,btn){
  if(d.word.trim().toUpperCase()!=='CLEAR')return fail('Type CLEAR to confirm.');
@@ -230,7 +235,7 @@ async function restore(name,b){
   if(confirm(`Restore this copy? It has ${plural(doneCount(f.data),'finished week')}.`)){if(hasData(S))await archiveNow();swapIn(f.data,'Restored');ok=true}}
  catch(e){toast(e.msg||'Could not restore that copy.')}
  finally{busy=false;if(b.isConnected){b.disabled=false;b.textContent='Restore'}if(ok)save();else if(G?.dirty)pushT=setTimeout(sync,4000)}}
-function syncStatus(){return G.err?`<p class="err" style="margin:0">${esc(G.err)}</p>`:`<p class="muted sm">${G.dirty?'Changes waiting to save.':'Everything is saved.'}${G.last?` Last saved ${new Date(G.last).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}.`:''}</p>`}
+function syncStatus(){return G.err?`<p class="err" style="margin:0">${esc(G.err)}</p>`:`<p class="muted sm">${G.dirty?'Changes waiting to save.':photosWaiting?`${plural(photosWaiting,'photo')} waiting to upload.`:'Everything is saved.'}${G.last?` Last saved ${new Date(G.last).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}.`:''}</p>`}
 function githubSheet(){sheet(head('Save to GitHub')+`<p class="muted sm">Use a private repository made only for this data. The key stays on this phone and is never put in backups.</p><form data-f="github" autocomplete="off">${fld('GitHub username','owner',G?.owner,'autocapitalize="off" autocorrect="off" spellcheck="false" required')}${fld('Private repository name','repo',G?.repo||'scorecard-data','autocapitalize="off" autocorrect="off" spellcheck="false" required')}<label class="f">Access key<input name="token" type="password" autocomplete="off" required></label><p class="err" hidden></p><button class="btn mt">Connect</button></form>`)}
 async function connect(d,fail,btn){
  const c={owner:d.owner.trim(),repo:d.repo.trim(),token:d.token.trim()};if(!c.owner||!c.repo||!c.token)return fail('Fill in all three.');
@@ -240,6 +245,36 @@ async function connect(d,fail,btn){
   if(r){if(loadError||!hasData(S)||pickRemote(r)){closeSheet();adopt(r);toast('Your scorecard is back');return}G.sha=r.sha}
   saveG();closeSheet();render();await sync(true)}
  catch(e){fail(e.msg||'That did not work. Please try again.');btn.disabled=false;btn.textContent='Connect'}}
+
+/* ---------- Photos ----------
+   Shrunk on the phone, kept in IndexedDB, and uploaded to photos/ in the private repo. The scorecard stores only their ids. */
+let photosWaiting=0,dbp;const urls=new Map(),loading=new Map();
+const db=()=>dbp??=new Promise((ok,no)=>{const q=indexedDB.open('scorecard-photos',1);q.onupgradeneeded=()=>q.result.createObjectStore('p',{keyPath:'id'});q.onsuccess=()=>ok(q.result);q.onerror=()=>{dbp=null;no(q.error)}});
+const idb=async(mode,fn)=>{const d=await db();return new Promise((ok,no)=>{const t=d.transaction('p',mode),q=fn(t.objectStore('p'));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})};
+const unsent=async()=>(await idb('readonly',o=>o.getAll())).filter(p=>!p.up);
+async function uploadPhotos(){let l;try{l=await unsent()}catch(e){return}photosWaiting=l.length;
+ for(const p of l){if(!G)return;try{await gh(G,'/contents/photos/'+p.id+'.jpg',{method:'PUT',body:JSON.stringify({message:'Add photo',content:b64(new Uint8Array(p.data))})})}catch(e){if(e.status!==422)throw e}
+  await idb('readwrite',o=>o.put({...p,up:true}));photosWaiting--}}
+async function shrink(file){const u=URL.createObjectURL(file);try{const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});
+  const k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+  let b;for(const q of[.82,.7,.55]){b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',q));if(b&&b.size<9e5)break}if(!b)throw 0;return b.arrayBuffer()}finally{URL.revokeObjectURL(u)}}
+async function photoURL(id){if(urls.has(id))return urls.get(id);if(loading.has(id))return loading.get(id);
+ const job=(async()=>{let r=await idb('readonly',o=>o.get(id)).catch(()=>null),data=r?.data;
+  if(!data&&G){const x=await fetch(`https://api.github.com/repos/${encodeURIComponent(G.owner)}/${encodeURIComponent(G.repo)}/contents/photos/${id}.jpg`,{headers:{Authorization:'Bearer '+G.token,Accept:'application/vnd.github.raw+json'}});if(x.ok){data=await x.arrayBuffer();idb('readwrite',o=>o.put({id,data,up:true})).catch(()=>{})}}
+  if(!data)return null;const u=URL.createObjectURL(new Blob([data],{type:'image/jpeg'}));urls.set(id,u);return u})().catch(()=>null).finally(()=>loading.delete(id));
+ loading.set(id,job);return job}
+function fillPhotos(){document.querySelectorAll('img[data-ph]:not([src])').forEach(async i=>{const u=await photoURL(i.dataset.ph);if(u)i.src=u;else i.parentElement.classList.add('gone')})}
+/* Owners: p:<piece id>, s:<session id>, m:<finished motion project id> */
+function ownerOf(k){const id=k.slice(2),ps=pieces();return k[0]==='p'?ps.find(p=>p.id===id):k[0]==='s'?ps.flatMap(p=>p.sessions).find(s=>s.id===id):S.finished.find(f=>f.id===id)}
+const thumbs=(k,extra=[])=>{const o=ownerOf(k),l=[...(o?.photos||[]).map(id=>[id,k]),...extra];return l.length?`<div class="strip">${l.map(([id,own])=>`<button data-a="photo" data-x="${esc(id)}" data-k="${esc(own)}" aria-label="View photo"><img data-ph="${esc(id)}" alt=""></button>`).join('')}</div>`:''};
+const picker=Object.assign(document.createElement('input'),{type:'file',accept:'image/*',multiple:true,hidden:true});let pickFor=null,resheet=null;
+const refresh=()=>{if($('#flow').open)drawFlow();render();if($('#sheet').open&&resheet)resheet()};
+function addPhoto(k){pickFor=k;($('#sheet').open?$('#sheet'):$('#flow').open?$('#flow'):document.body).append(picker);picker.value='';picker.click()}
+picker.onchange=async()=>{const k=pickFor,l=[...picker.files];if(!l.length)return;toast('Adding photo…');let bad=0;
+ for(const f of l){try{const data=await shrink(f),id=today()+'-'+uid();await idb('readwrite',o=>o.put({id,data,up:false}));const o=ownerOf(k);if(!o)throw 0;(o.photos??=[]).push(id);photosWaiting++;save()}catch(e){bad++}}
+ refresh();toast(bad?'A photo could not be added. Try a different one.':l.length>1?'Photos added':'Photo added')};
+function photoPrompt(title,text,k){sheet(head(title)+`<p class="muted">${text}</p>${thumbs(k)}<button class="btn mt" data-a="addPhoto" data-x="${esc(k)}">${ownerOf(k)?.photos?.length?'Add another photo':'Add a photo'}</button><button class="btn alt" data-a="close">Done</button>${G?'':'<p class="muted sm mt">Connect GitHub in Settings so your photos are backed up.</p>'}`);resheet=()=>photoPrompt(title,text,k)}
+function photoView(id,k){sheet(head('Photo')+`<div class="strip full"><div><img data-ph="${esc(id)}" alt="Project photo"></div></div><button class="btn bad mt" data-a="delPhoto" data-x="${esc(id)}" data-k="${esc(k)}">Remove photo</button>`)}
 
 /* ---------- Weeks and grading ---------- */
 const firstWk=()=>monday(S.settings.start);
@@ -258,7 +293,7 @@ const glassDet=wk=>{const d=weekOf(wk).v.glass_d||{};return[d.stage!=null,!!d.di
 const weekDate=wk=>{const t=today();return t<wk?wk:t>add(wk,6)?add(wk,6):t};
 /* The check-in total is the week's sessions plus one entry that makes up the difference. */
 function setGlass(wk,total){const p=S.glass.current;if(!p)return;const own=p.sessions.find(s=>s.chk===wk),m=Math.max(0,(total||0)-(glassMin(wk)-(own?.min||0)));
- if(!m)p.sessions=p.sessions.filter(s=>s!==own);else if(own)own.min=m;else{const d=weekOf(wk).v.glass_d||{};p.sessions.push({chk:wk,date:weekDate(wk),min:m,stage:d.stage??p.stage,did:d.did||'',next:d.next||''})}save()}
+ if(!m){if(own?.photos)(p.photos??=[]).push(...own.photos);p.sessions=p.sessions.filter(s=>s!==own)}else if(own)own.min=m;else{const d=weekOf(wk).v.glass_d||{};p.sessions.push({id:uid(),chk:wk,date:weekDate(wk),min:m,stage:d.stage??p.stage,did:d.did||'',next:d.next||''})}save()}
 function setGlassDetail(wk,k,val){const v=week(wk).v,p=S.glass.current;(v.glass_d??={})[k]=val;if(p){if(k==='stage')p.stage=val;if(k==='next')p.next=val.trim();const own=p.sessions.find(s=>s.chk===wk);if(own)own[k]=val}save()}
 function evalGoal(g,wk){
  const v=weekOf(wk).v,x=v[g.id];let p=0,label='',bar=null,skip=false;
@@ -313,14 +348,14 @@ function windowSVG(e,reveal){
  return`<svg class="win ${reveal?'reveal':''}" viewBox="0 0 300 256" role="img" aria-label="Rising stained glass panes, ${lit} of ${e.core.length} lit">${s}<text x="70" y="${off?74:88}" text-anchor="middle" font-size="${off?38:84}" font-weight="700" fill="var(--text)">${show}</text></svg>`}
 
 /* ---------- App state ---------- */
-let tab='week',vw=curWk(),rep={mode:'week',w:curWk(),m:curWk().slice(0,7),q:qOf(curWk().slice(0,7))},F=null;
+let pv='glass',tab='week',vw=curWk(),rep={mode:'week',w:curWk(),m:curWk().slice(0,7),q:qOf(curWk().slice(0,7))},F=null;
 const ICONS={week:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 4v16M4 12h16"/>',report:'<path d="M5 20v-7M12 20V5M19 20v-11"/>',glass:'<path d="M12 3l8 7-8 11L4 10zM4 10h16M12 3l-3 7 3 11 3-11z"/>',settings:'<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>'};
-const TN={week:'This Week',report:'Report Card',glass:'Glass',settings:'Settings'};
+const TN={week:'This Week',report:'Report Card',glass:'Projects',settings:'Settings'};
 function render(){
  $('#tabs').innerHTML=Object.keys(TN).map(t=>`<button data-a="tab" data-x="${t}" ${t===tab?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[t]}</svg>${TN[t]}</button>`).join('');
- $('#view').innerHTML={week:vWeek,report:vReport,glass:vGlass,settings:vSettings}[tab]()}
+ $('#view').innerHTML={week:vWeek,report:vReport,glass:vGlass,settings:vSettings}[tab]();fillPhotos()}
 let tt;const toastEl=$('#toast');function toast(m){const t=toastEl;(($('#sheet').open&&$('#sheet'))||($('#flow').open&&$('#flow'))||document.body).append(t);t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
-function sheet(h){const d=$('#sheet');d.innerHTML=h;if(!d.open)d.showModal();d.scrollTop=0}
+function sheet(h){const d=$('#sheet');d.innerHTML=h;resheet=null;if(!d.open)d.showModal();d.scrollTop=0;fillPhotos()}
 const closeSheet=()=>$('#sheet').open&&$('#sheet').close();
 const head=t=>`<div class="ftop"><h3 class="grow" style="font-size:22px">${t}</h3><button class="x" data-a="close" aria-label="Close">✕</button></div>`;
 
@@ -378,9 +413,9 @@ function drawFlow(){
   next='Done'}
  else{const pg2=id.endsWith('#2'),gid=pg2?id.slice(0,-2):id,g=evalGoal(cfgOf(wk).goals.find(g=>g.id===gid),wk),x=g.type==='gmin'?glassMin(wk)||undefined:w.v[gid],k=CATS[g.cat];
   h=`<p class="cat" style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:${k.c[0]}"></span>${k.n}</p>`;
-  if(pg2&&g.page2==='glass'){const d=w.v.glass_d||{};h+=`<h1>What did you work on?</h1><p class="muted">${g.dw?`These details are ${g.dw}% of your stained glass grade.`:'For your own notes.'} <b id="gscore">${pc(g.p*100)} so far</b></p><p class="mt"><b>Stage</b></p><div class="stages" style="margin:8px 0 0">${STAGES.map((t,j)=>`<button data-a="gstage" data-x="${j}" class="${d.stage===j?'now':''}" aria-pressed="${d.stage===j}">${t}</button>`).join('')}</div><label class="f">What did you do?<textarea data-i="gd" data-k="did">${esc(d.did)}</textarea></label><label class="f">Next step<textarea data-i="gd" data-k="next" placeholder="What will you do first next time?">${esc(d.next)}</textarea></label>`}
+  if(pg2&&g.page2==='glass'){const d=w.v.glass_d||{};h+=`<h1>What did you work on?</h1><p class="muted">${g.dw?`These details are ${g.dw}% of your stained glass grade.`:'For your own notes.'} <b id="gscore">${pc(g.p*100)} so far</b></p><p class="mt"><b>Stage</b></p><div class="stages" style="margin:8px 0 0">${STAGES.map((t,j)=>`<button data-a="gstage" data-x="${j}" class="${d.stage===j?'now':''}" aria-pressed="${d.stage===j}">${t}</button>`).join('')}</div><label class="f">What did you do?<textarea data-i="gd" data-k="did">${esc(d.did)}</textarea></label><label class="f">Next step<textarea data-i="gd" data-k="next" placeholder="What will you do first next time?">${esc(d.next)}</textarea></label>`;const ls=S.glass.current?.sessions.filter(t=>t.date>=wk&&t.date<=add(wk,6)).at(-1);if(ls)h+=thumbs('s:'+ls.id)+`<button class="btn alt mt" data-a="addPhoto" data-x="s:${ls.id}">Add a photo (optional)</button>`}
   else if(pg2){const d=w.v[gid+'_d']||{},T=(t,l)=>`<p class="mt"><b>${l}</b></p>${S.tags[t].length||d[t]?.length?`<div class="chips">${[...new Set([...S.tags[t],...(d[t]||[])])].map(n=>`<button data-a="tag" data-t="${t}" data-x="${esc(n)}" aria-pressed="${!!d[t]?.includes(n)}">${esc(n)}</button>`).join('')}</div>`:''}<form data-f="tag" data-x="${t}" class="addtag"><input name="n" maxlength="50" placeholder="Add a ${t==='tools'?'tool':'project'}" aria-label="Add a ${t==='tools'?'tool':'project'}"><button class="btn alt">Add</button></form>`;
-   h+=`<h1>What did you work with?</h1><p class="muted">Not graded. It shows where your time goes.</p>${T('projects','Project')}${T('tools','Tool')}`}
+   h+=`<h1>What did you work with?</h1><p class="muted">Not graded. It shows where your time goes.</p>${T('projects','Project')}${T('tools','Tool')}<p class="muted sm mt">Finished one? Mark it on the Projects screen.</p>`}
   else if(g.type==='gmin'&&!S.glass.current)h+=`<h1>${esc(g.q)}</h1><p class="muted">${x?`${x} minutes logged this week. `:''}You have no active piece. Start one to add time, or skip ahead.</p>${startForm()}`;
   else if(g.type==='spend')h+=`<h1>How much did you spend this week?</h1><p class="muted">${g.target?`Your limit is ${money(g.target)}. `:''}Leave out rent, bills and card payments.</p>${g.target?`<input class="big" data-i="val" inputmode="decimal" placeholder="$0" value="${x??''}" aria-label="Dollars spent">`:''}<button class="btn alt mt" data-a="moneyTargets">${g.target?'Change limit':'Set your weekly limit'}</button>`;
   else{h+=`<h1>${esc(g.q||g.name)}</h1>`;const goal=g.type==='min'||g.type==='gmin'?`${g.target} minutes`:g.type==='nights'?`${g.target} of 7 nights`:g.type==='count'?`${g.target} ${g.unit||'times'}`:'';
@@ -391,7 +426,7 @@ function drawFlow(){
    else h+=`<div class="pad">${[0,1,2,3,4,5,6,7].map(n=>`<button data-a="set" data-x="${n}" aria-pressed="${x===n}">${n===7&&g.type==='count'?'7+':n}</button>`).join('')}</div>`;
    if(g.extra){const e=w.v[id+'_x'];h+=`<p class="mt"><b>${esc(g.extra)}?</b></p><div class="two mt"><button class="btn ${e===true?'':'alt'}" style="margin:0" data-a="extra" data-x="1" aria-pressed="${e===true}">Yes</button><button class="btn ${e===false?'':'alt'}" style="margin:0" data-a="extra" data-x="0" aria-pressed="${e===false}">No</button></div>`}}
   if(i===steps.length-2)next='See my grade'}
- $('#flow').innerHTML=`<div class="flow"><div class="ftop"><div class="bar"><i style="width:${i/(steps.length-1)*100}%;background:var(--accent)"></i></div><button class="x" data-a="closeFlow" aria-label="Save and close">✕</button></div><div class="fmid">${h}</div><div class="fnav">${i?`<button class="btn alt" data-a="back">Back</button>`:''}<button class="btn" data-a="${id==='result'?'closeFlow':'next'}">${next}</button></div></div>`}
+ $('#flow').innerHTML=`<div class="flow"><div class="ftop"><div class="bar"><i style="width:${i/(steps.length-1)*100}%;background:var(--accent)"></i></div><button class="x" data-a="closeFlow" aria-label="Save and close">✕</button></div><div class="fmid">${h}</div><div class="fnav">${i?`<button class="btn alt" data-a="back">Back</button>`:''}<button class="btn" data-a="${id==='result'?'closeFlow':'next'}">${next}</button></div></div>`;fillPhotos()}
 function setVal(v){const id=F.steps[F.i],w=week(F.wk);if(cfgOf(F.wk).goals.find(g=>g.id===id)?.type==='gmin')return setGlass(F.wk,v);if(v==null)delete w.v[id];else w.v[id]=v;save()}
 const later=()=>{const i=F.i;setTimeout(()=>{if(F&&F.i===i&&$('#flow').open)go(1)},230)};
 
@@ -447,20 +482,26 @@ function catSheet(k){
  sheet(head(CATS[k].n)+`<div class="card stats"><div><b>${pc(m)}</b><span>${monthName(rep.m)}</span></div><div><b>${pc(q)}</b><span>${qOf(rep.m).slice(5)}</span></div><div><b>${pc(y)}</b><span>Year</span></div></div>`+
  (ev.length?`<h2>Goals met</h2><div class="card list">${Object.values(hit).map(h=>`<div class="row"><span class="grow">${esc(h.n)}<span class="bar" style="display:block"><i style="width:${h.a/h.b*100}%;background:${CATS[k].c[0]}"></i></span></span><span class="muted sm">${h.a} of ${plural(h.b,'week')}</span></div>`).join('')}</div><h2>By week</h2><div class="card list">${ev.slice(-12).reverse().map(e=>`<div class="row"><span class="grow">Week of ${fmt(e.wk)}</span><span class="muted sm">${pc(e.cats[k])}</span>${badge(letter(e.cats[k],e.cut))}</div>`).join('')}</div>`:'<p class="muted">Finish a check-in to see results here.</p>')+(k==='creative'?timeBy('projects','Motion time by project')+timeBy('tools','Motion time by tool'):'')+(mv.length?`<h2>Career moves</h2><div class="card list">${mv.map(w=>`<div class="row"><span class="grow">${esc(weekOf(w).v.move_n)}<span class="muted sm" style="display:block">Week of ${fmt(w)}</span></span></div>`).join('')}</div>`:''))}
 /* Minutes are split evenly when a week has more than one tag. */
-function timeBy(t,title){const o=new Map();for(const w of allWeeks()){const v=weekOf(w).v,l=v.motion_d?.[t]||[];if(v.motion&&l.length)for(const n of l)o.set(n,(o.get(n)||0)+v.motion/l.length)}
+function timeBy(t,title){const o=tagMinutes(t);
  if(!o.size)return'';const l=[...o].sort((a,b)=>b[1]-a[1]),mx=l[0][1];return`<h2>${title}</h2><div class="card list">${l.map(([n,m])=>`<div class="row"><span class="grow">${esc(n)}<span class="bar" style="display:block"><i style="width:${m/mx*100}%;background:${CATS.creative.c[0]}"></i></span></span><span class="muted sm">${Math.round(m)} min</span></div>`).join('')}</div>`}
 
 /* ---------- Glass ---------- */
+const tagMinutes=t=>{const o=new Map();for(const w of allWeeks()){const v=weekOf(w).v,l=v.motion_d?.[t]||[];if(v.motion)for(const n of l)o.set(n,(o.get(n)||0)+v.motion/l.length)}return o};
+const hrs=m=>m<60?`${Math.round(m)} min`:`${(m/60).toFixed(1)} hours`;
+function vMotion(){const t=tagMinutes('projects');return`<div class="card list">${S.tags.projects.map(n=>`<div class="row"><span class="grow">${esc(n)}<span class="muted sm" style="display:block">${t.get(n)?hrs(t.get(n)):'No time logged yet'}</span></span><button class="link" data-a="finishProj" data-x="${esc(n)}">Finish</button></div>`).join('')||'<div class="row muted">No active projects. Add one to track its time.</div>'}</div>
+ <form data-f="proj" class="card"><label class="f" style="margin:0">New project<input name="n" maxlength="50"></label><button class="btn alt mt">Add project</button></form>
+ ${S.finished.length?`<h2>Finished</h2>${[...S.finished].reverse().map(f=>`<div class="card"><h3 style="overflow-wrap:anywhere">${esc(f.name)}</h3><p class="muted sm">Finished ${fmt(f.end)}${t.get(f.name)?', '+hrs(t.get(f.name)):''}</p>${thumbs('m:'+f.id)}<div style="display:flex;gap:16px"><button class="link" data-a="addPhoto" data-x="m:${f.id}">Add photo</button><button class="link" data-a="reopen" data-x="${f.id}" style="color:var(--muted)">Reopen</button></div></div>`).join('')}`:''}`}
 function vGlass(){
- const p=S.glass.current;let h='<h1>Glass</h1>';
+ const p=S.glass.current;let h=`<h1>Projects</h1><div class="seg">${[['glass','Stained glass'],['motion','Motion graphics']].map(([k,n])=>`<button data-a="pview" data-x="${k}" aria-pressed="${pv===k}">${n}</button>`).join('')}</div>`;
+ if(pv==='motion')return h+vMotion();
  if(p){const tot=p.sessions.reduce((t,s)=>t+s.min,0);h+=`<div class="card"><p class="muted sm">Current piece</p><h3 style="font-size:22px;overflow-wrap:anywhere">${esc(p.name)}</h3><p class="muted sm">${plural(p.sessions.length,'session')}, ${(tot/60).toFixed(1)} hours</p>
   <div class="stages">${STAGES.map((s,i)=>`<button data-a="stage" data-x="${i}" class="${i<p.stage?'past':i===p.stage?'now':''}" aria-pressed="${i===p.stage}">${s}</button>`).join('')}</div>
-  ${p.next?`<div class="next"><p class="muted sm">Next step</p><p>${esc(p.next)}</p></div>`:''}<button class="btn mt" data-a="log">Log a session</button>${p.stage===6?'<button class="btn alt" data-a="finishPiece">Finish this piece</button>':''}</div>`;
+  ${p.next?`<div class="next"><p class="muted sm">Next step</p><p>${esc(p.next)}</p></div>`:''}${thumbs('p:'+p.id,p.sessions.flatMap(s=>(s.photos||[]).map(i=>[i,'s:'+s.id])))}<button class="btn mt" data-a="log">Log a session</button><button class="btn alt" data-a="addPhoto" data-x="p:${p.id}">Add a photo</button>${p.stage===6?'<button class="btn alt" data-a="finishPiece">Finish this piece</button>':''}</div>`;
   if(p.sessions.length)h+=`<h2>Sessions</h2><div class="card list">${p.sessions.map((s,i)=>({s,i})).sort((a,b)=>a.s.date<b.s.date?1:-1).slice(0,10).map(({s,i})=>`<div class="row"><span class="grow">${fmt(s.date)}, ${s.min} min<span class="muted sm" style="display:block">${STAGES[s.stage]}${s.did?.trim()?'. '+esc(s.did):''}${s.next?.trim()?'. Next: '+esc(s.next):''}</span></span><button class="link" data-a="delSession" data-x="${i}" aria-label="Delete session">Delete</button></div>`).join('')}</div>`}
  else h+=`<div class="card"><h3>No active piece</h3><p class="muted sm">Name one here, or pull an idea from below.</p>${startForm()}</div>`;
  h+=`<h2>Idea parking lot</h2>${p?'<p class="muted sm" style="margin:-4px 0 10px">Ideas wait here until your current piece is finished.</p>':''}<div class="card list">${S.glass.ideas.map(i=>`<div class="row"><span class="grow">${esc(i.t)}</span>${p?'':`<button class="link" data-a="startIdea" data-x="${i.id}">Start</button>`}<button class="link" data-a="delIdea" data-x="${i.id}" style="color:var(--muted)" aria-label="Remove ${esc(i.t)}">✕</button></div>`).join('')||'<div class="row muted">Nothing parked yet.</div>'}</div>
  <form data-f="idea" class="card"><label class="f" style="margin:0">New idea<input name="t" maxlength="140"></label><button class="btn alt mt">Park it</button></form>`;
- if(S.glass.past.length)h+=`<h2>Past pieces</h2><div class="card list">${[...S.glass.past].reverse().map(x=>`<div class="row"><span class="grow">${esc(x.name)}<span class="muted sm" style="display:block">${x.retired?'Retired':'Finished'} ${fmt(x.end)}, ${plural(x.sessions.length,'session')}${x.retired?'. '+esc(x.why):''}</span></span></div>`).join('')}</div>`;
+ if(S.glass.past.length)h+=`<h2>Past pieces</h2>${[...S.glass.past].reverse().map(x=>`<div class="card"><h3 style="overflow-wrap:anywhere">${esc(x.name)}</h3><p class="muted sm">${x.retired?'Retired':'Finished'} ${fmt(x.end)}, ${plural(x.sessions.length,'session')}, ${hrs(x.sessions.reduce((t,s)=>t+s.min,0))}${x.retired?'. '+esc(x.why):''}</p>${thumbs('p:'+x.id,x.sessions.flatMap(s=>(s.photos||[]).map(i=>[i,'s:'+s.id])))}<button class="link" data-a="addPhoto" data-x="p:${x.id}">Add photo</button></div>`).join('')}`;
  if(p)h+=`<button class="btn bad mt" data-a="retire">Retire this piece</button>`;
  return h}
 function startPiece(n){if(S.glass.current)return toast('Finish your current piece first.');S.glass.current={id:uid(),name:n,stage:0,start:today(),next:'',sessions:[]};save()}
@@ -475,7 +516,7 @@ function vSettings(){
  <h2>Milestones</h2><div class="card list">${S.milestones.map(m=>`<button class="row" data-a="editMs" data-x="${m.id}"><span class="grow">${esc(m.t)}<span class="muted sm" style="display:block">${m.done?'Done':'Due'} ${fmt(m.done||m.due)}</span></span><span class="muted">›</span></button>`).join('')}</div><button class="btn alt" data-a="editMs" data-x="">Add a milestone</button>
  <h2>More</h2><div class="card list"><button class="row" data-a="setup"><span class="grow">Starting numbers and goals</span><span class="muted">›</span></button><button class="row" data-a="grading"><span class="grow">Grading and dates</span><span class="muted">›</span></button></div>
  <h2>Save to GitHub</h2><div class="card">${G?`<h3 style="overflow-wrap:anywhere">${esc(G.owner)}/${esc(G.repo)}</h3>${syncStatus()}<button class="btn mt" data-a="syncNow">Save now</button><button class="btn alt" data-a="archive">Restore from archive</button><button class="btn alt" data-a="github">Change key or repository</button><button class="btn bad" data-a="disconnect">Disconnect</button>`:`<p class="muted sm">Saves automatically to a private repository, so you can get everything back if this phone loses it.</p><button class="btn mt" data-a="github">Connect GitHub</button>`}</div>
- <h2>Backup file</h2><div class="card"><p class="muted sm">${G?'An extra copy you can keep in Files.':'Your entries live only on this phone.'} ${S.lastBackup?'Last backup '+fmt(S.lastBackup)+'.':'No backup yet.'}</p><button class="btn mt" data-a="export">Export backup</button><button class="btn alt" data-a="import">Import backup</button></div>
+ <h2>Backup file</h2><div class="card"><p class="muted sm">${G?'An extra copy you can keep in Files. Photos are not included.':'Your entries live only on this phone.'} ${S.lastBackup?'Last backup '+fmt(S.lastBackup)+'.':'No backup yet.'}</p><button class="btn mt" data-a="export">Export backup</button><button class="btn alt" data-a="import">Import backup</button></div>
  <h2>Start over</h2><div class="card"><p class="muted sm">Clears out your entries. You confirm on the next screen.</p><button class="btn bad mt" data-a="clearAll">Clear everything</button></div>`;
  return h}
 const fld=(l,n,v,a='')=>`<label class="f">${l}<input name="${n}" value="${esc(v??'')}" ${a}></label>`,NUM='inputmode="decimal"';
@@ -520,8 +561,11 @@ const A={
  job(){sheet(head('Job switch')+`<p>New job, new schedule. Take a few minutes to check that this still fits.</p><div class="card list mt"><div class="row">Adjust weekly targets to your new hours</div><div class="row">Update your budget for the new pay and pay dates</div><div class="row">Check bill due dates against paydays</div></div><button class="btn" data-a="jobTargets">Review my targets</button><button class="btn alt" data-a="jobDone">All done</button><button class="btn alt" data-a="jobLater">Remind me in 2 weeks</button>`)},
  jobTargets(){closeSheet();A.tab('settings')},jobDone(){S.settings.jobDone=true;save();closeSheet();render()},jobLater(){S.settings.jobDate=add(today(),14);save();closeSheet();render()},
  stage(x){S.glass.current.stage=+x;save();render()},log(){sheet(head('Log a session')+sessionForm())},
- delSession(x){if(confirm('Delete this session?')){S.glass.current.sessions.splice(+x,1);save();render()}},
- finishPiece(){if(!confirm('Mark this piece as finished?'))return;endPiece({});const m=S.milestones.find(m=>m.id==='mg');if(m&&!m.done)m.done=today();save();render();toast('Finished. On to the next idea.')},
+ delSession(x){if(confirm('Delete this session? Any photos stay with the piece.')){const p=S.glass.current,[o]=p.sessions.splice(+x,1);if(o.photos)(p.photos??=[]).push(...o.photos);save();render()}},
+ finishPiece(){if(!confirm('Mark this piece as finished?'))return;const id=S.glass.current.id,nm=S.glass.current.name;endPiece({});const m=S.milestones.find(m=>m.id==='mg');if(m&&!m.done)m.done=today();save();render();photoPrompt('Piece finished',`Nice work on ${esc(nm)}. Add a photo to remember it.`,'p:'+id)},
+ addPhoto,photo(x,b){photoView(x,b.dataset.k)},delPhoto(x,b){if(!confirm('Remove this photo from the app? If it was already uploaded, the file stays in your private repository.'))return;const o=ownerOf(b.dataset.k);if(o)o.photos=o.photos.filter(i=>i!==x);idb('readonly',t=>t.get(x)).then(r=>{if(r&&!r.up){photosWaiting--;return idb('readwrite',t=>t.delete(x))}}).catch(()=>{});save();closeSheet();refresh()},
+ pview(x){pv=x;render()},finishProj(x){if(!confirm(`Mark ${x} as finished?`))return;const f={id:uid(),name:x,end:today()};S.finished.push(f);S.tags.projects=S.tags.projects.filter(n=>n!==x);save();render();photoPrompt('Project finished',`Nice work on ${esc(x)}. Add a still or two to remember it.`,'m:'+f.id)},
+ reopen(x){const f=S.finished.find(f=>f.id===x);if(!f||!confirm(`Move ${f.name} back to active? Its photos come off the project.`))return;S.finished=S.finished.filter(y=>y!==f);if(!S.tags.projects.includes(f.name))S.tags.projects.push(f.name);save();render()},
  retire(){sheet(head('Retire this piece')+`<p class="muted">Your stained glass goal will count as missed this week. Then the slot opens for something new.</p><form data-f="retire"><label class="f">Why are you letting it go?<textarea name="why"></textarea></label><p class="err" hidden></p><button class="btn bad mt">Retire piece</button></form>`)},
  startIdea(x){const i=S.glass.ideas.find(i=>i.id===x);if(!i||S.glass.current)return;S.glass.ideas=S.glass.ideas.filter(y=>y!==i);startPiece(i.t);render();scrollTo(0,0)},
  delIdea(x){if(confirm('Remove this idea?')){S.glass.ideas=S.glass.ideas.filter(i=>i.id!==x);save();render()}},
@@ -541,7 +585,8 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Obj
  const done=()=>{save();closeSheet();if($('#flow').open)drawFlow();render()};
  if(f.dataset.f==='github')return connect(d,fail,f.querySelector('.btn'));if(f.dataset.f==='clear')return clearAll(d,fail,f.querySelector('.btn'));
  ({session(){const n=num(d.min),t=d.next.trim();if(!n)return fail('Enter the minutes.');if(!d.date)return fail('Pick a date.');if(!t)return fail('Add a next step so you know where to pick up.');
-   const p=S.glass.current;p.sessions.push({date:d.date,min:Math.round(n),stage:+d.stage,did:d.did.trim(),next:t});const k=monday(d.date);if(k>=firstWk()){const o=week(k).v.glass_d??={};o.stage=+d.stage;o.next=t;if(d.did.trim())o.did=d.did.trim()}p.stage=+d.stage;p.next=t;done();toast('Session saved')},
+   const p=S.glass.current;const sn={id:uid(),date:d.date,min:Math.round(n),stage:+d.stage,did:d.did.trim(),next:t};p.sessions.push(sn);const k=monday(d.date);if(k>=firstWk()){const o=week(k).v.glass_d??={};o.stage=+d.stage;o.next=t;if(d.did.trim())o.did=d.did.trim()}p.stage=+d.stage;p.next=t;done();photoPrompt('Session saved','Want to add a photo of how it looks right now?','s:'+sn.id)},
+  proj(){const n=d.n.trim();if(!n)return;if(!S.tags.projects.includes(n))S.tags.projects.push(n);done()},
   tag(){const n=d.n.trim();if(!n)return;const l=S.tags[x];if(!l.includes(n))l.push(n);const o=week(F.wk).v[F.steps[F.i].slice(0,-2)+'_d']??={};o[x]=[...new Set([...(o[x]||[]),n])];done()},
   money(){const l=num(d.limit),t=num(d.debt);const g=S.settings.goals.find(g=>g.id==='spend');if(g)g.target=l||null;S.settings.debtTarget=t||null;refreshSnap();done()},
   piece(){const n=d.name.trim();if(!n)return fail('Give it a name.');startPiece(n);done()},
@@ -565,7 +610,7 @@ $('#flow').addEventListener('touchend',e=>{if(e.target.closest('input,textarea,s
 let day=today();addEventListener('online',()=>sync());document.addEventListener('visibilitychange',()=>{if(G&&(!document.hidden||G.dirty))sync();if(!document.hidden&&day!==today()){day=today();if(!$('#flow').open&&!$('#sheet').open){vw=curWk();rep.w=vw;render()}}});
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
-render();sync();
+render();sync();unsent().then(l=>{photosWaiting=l.length}).catch(()=>{});
 </script>
 </body>
 </html>
