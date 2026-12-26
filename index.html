@@ -613,6 +613,7 @@ function vMotion(){const t=tagMinutes('projects');return`${S.tags.projects.map(n
 function vGlass(){
  const p=S.glass.current;let h=`<h1>Projects</h1><div class="seg">${[['glass','Stained glass'],['motion','Motion graphics']].map(([k,n])=>`<button data-a="pview" data-x="${k}" aria-pressed="${pv===k}">${n}</button>`).join('')}</div>`;
  if(pv==='motion')return h+vMotion();
+ {const gd=nextGlassDue();if(gd)h+=`<p class="muted sm" style="margin:0 0 12px">Next glass piece due ${fmt(gd)}${gd<today()?' (overdue)':''}, every ${S.settings.glassEvery||3} months.</p>`}
  if(p){const tot=p.sessions.reduce((t,s)=>t+s.min,0);h+=`<div class="card"><p class="muted sm">Current piece</p><h3 style="font-size:22px;overflow-wrap:anywhere">${esc(p.name)}</h3><p class="muted sm">${plural(p.sessions.length,'session')}, ${(tot/60).toFixed(1)} hours</p>
   <div class="stages">${STAGES.map((s,i)=>`<button data-a="stage" data-x="${i}" class="${i<p.stage?'past':i===p.stage?'now':''}" aria-pressed="${i===p.stage}">${s}</button>`).join('')}</div>
   ${p.next?`<div class="next"><p class="muted sm">Next step</p><p>${esc(p.next)}</p></div>`:''}${thumbs('p:'+p.id,p.sessions.flatMap(s=>(s.photos||[]).map(i=>[i,'s:'+s.id])))}<button class="link" data-a="retire" style="color:var(--bad);margin:10px 0 0;padding:0">Retire ${esc(p.name)}</button><button class="btn mt" data-a="log">Log a session</button><button class="btn alt" data-a="addPhoto" data-x="p:${p.id}">Add a photo</button>${p.stage===6?'<button class="btn alt" data-a="finishPiece">Finish this piece</button>':''}</div>`;
