@@ -533,7 +533,7 @@ function yearGoals(){
  return out}
 /* What it takes each month to reach the year-end card balance, before interest. */
 function debtPerMonth(){const bal=latest(balances());if(!bal)return null;const t=today()<firstWk()?firstWk():today(),left=13-Number(t.slice(5,7)),need=bal-S.settings.year.card;return need>0?Math.ceil(need/left):null}
-const GC={A:'#1f9d6b',B:'#2f62d0',C:'#f4bd45',D:'#d9622b',R:'#8a7d9c'};
+const GC={A:'#17a388',B:'#4a7bd8',C:'#f2c14e',D:'#d9622b',R:'#8a7d9c'};
 function yearSVG(){
  const ws=yearWeeks(),cols=13,rows=Math.ceil(ws.length/cols),cw=22,rh=46,j=(r,c)=>r===0||r===rows||c===0||c===cols?0:((r*37+c*53)%11-5),P=(r,c)=>`${7+c*cw+(c&&c<cols?((r*29+c*17)%9-4)*.9:0)} ${7+r*rh+j(r,c)}`;
  const H=14+rows*rh;let n=0;const s=ws.map((w,i)=>{const R=Math.floor(i/cols),c=i%cols,e=evalWeek(w),ok=w<=curWk(),f=e.done?(e.excused?'#b9c4d6':GC[e.L]):null;if(e.done&&!e.excused)n++;
