@@ -97,6 +97,7 @@ dialog{--bg:#fff;--card:#f1f1f5;--fill:#e4e4ea;--line:#d8d8e0;--edge:#b9b9c4}
 .pad button,.yn button{min-height:66px;border-radius:16px;background:var(--card);font-size:24px;font-weight:600}
 .pad.q button{min-height:52px;font-size:17px}
 .hq{border-bottom:1px solid var(--line);padding:4px 0 16px;margin-bottom:12px}.hq:last-child{border:0;margin:0}.hq>p{margin:0 0 10px;font-size:19px}.hq .two button{min-height:52px;border-radius:14px;background:var(--card);font-size:17px;font-weight:600}.hq button[aria-pressed=true]{background:var(--accent)!important;color:var(--on)}.hq textarea{min-height:56px}
+.actions{display:flex;gap:8px;margin-bottom:12px}.actions .logbtn:first-child{flex:1.5}.actions .logbtn{flex:1;margin:0}
 .logbtn{margin:0 0 12px;min-height:44px;font-size:16px}
 .winbtn{display:block;width:100%;background:none;padding:0;margin-bottom:6px}.winbtn span{display:block}
 .rr{padding:6px 0}.rr p{display:flex;justify-content:space-between;gap:10px;margin:0 0 6px}.rb{height:12px;border-radius:6px;overflow:hidden}.rb i{display:block;height:100%;border-radius:6px;animation:grow .6s ease-out}
@@ -187,7 +188,7 @@ const defaults=()=>({v:1,rules:4,focus:[],budget:{inc:[],bills:[],cards:[]},spen
    {id:'chessElo',cat:'bonus',name:'Rapid rating up',type:'rating',on:true},
    {id:'vegan',cat:'bonus',name:'Vegan meals',q:'How many vegan meals?',type:'count',unit:'meals',target:5,on:true}]},
  body:{},weeks:{},months:{},glass:{current:null,past:[],ideas:[]},
- milestones:[],epics:{},plans:[],planLog:[],chals:[],
+ milestones:[],epics:{},plans:[],planLog:[],chals:[],parks:{design:[],other:[]},
  setup:false,lastBackup:null,installHint:true});
 const KEY='scorecard2027';
 /* Older saves graded glass by sessions and had different money and career goals. */
@@ -228,7 +229,7 @@ let G=(()=>{try{return JSON.parse(localStorage.getItem(GKEY))}catch(e){return nu
 const saveG=()=>{try{G?localStorage.setItem(GKEY,JSON.stringify(G)):localStorage.removeItem(GKEY)}catch(e){}};
 const isObj=o=>o&&typeof o==='object'&&!Array.isArray(o);
 const validData=o=>isObj(o)&&o.v===1&&isObj(o.weeks)&&isObj(o.months)&&isObj(o.settings)&&Array.isArray(o.settings.goals)&&Array.isArray(o.milestones)&&Array.isArray(o.glass?.past)&&Array.isArray(o.glass?.ideas);
-const hasData=o=>!!(o.setup||Object.keys(o.weeks).length||Object.keys(o.months).length||o.glass.current||o.glass.past.length||o.glass.ideas.length||o.finished?.length||o.plans?.length||o.chals?.length);
+const hasData=o=>!!(o.setup||Object.keys(o.weeks).length||Object.keys(o.months).length||o.glass.current||o.glass.past.length||o.glass.ideas.length||o.finished?.length||o.plans?.length||o.chals?.length||o.parks?.design?.length||o.parks?.other?.length);
 const doneCount=o=>Object.values(o.weeks).filter(w=>w.done).length;
 const b64=b=>{let x='';for(let i=0;i<b.length;i+=8192)x+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(x)},enc=t=>b64(new TextEncoder().encode(t));
 const dec=t=>new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g,'')),c=>c.charCodeAt(0)));
@@ -549,7 +550,45 @@ function progressOf(wk){const e=evalWeek(wk),w=cfgOf(wk).weights,cats={};let sum
  for(const k of CK){const l=e.core.filter(g=>g.cat===k);if(!l.length)continue;const p=l.reduce((t,g)=>t+g.p*(g.wt||1),0)/l.reduce((t,g)=>t+(g.wt||1),0),cw=w[k]??S.settings.weights[k];cats[k]=p;sum+=p*cw;wt+=cw}
  return{e,cats,all:wt?sum/wt:0}}
 function logButton(){const done=Object.values(weekOf(curWk()).days?.[today()]||{}).some(l=>l.length);
- return`<button class="btn logbtn" data-a="quickLog">${done?'✓ Logged today':'+ Log today'}</button>`}
+ return`<div class="actions"><button class="btn logbtn" data-a="quickLog">${done?'✓ Logged today':'+ Log today'}</button><button class="btn alt logbtn" data-a="freeTime">Free time</button></div>`}
+/* ---------- Free time: what is worth doing with a spare block ---------- */
+let freeMin=240;
+const mins=n=>n>=60?`${Math.floor(n/60)} hr${n%60?` ${n%60} min`:''}`:`${n} min`;
+function freeIdeas(){const wk=curWk(),w=weekOf(wk),c=cfgOf(wk),v=w.v,now=today(),end=add(wk,6),todo=[],bonus=[],W=k=>c.weights[k]??S.settings.weights[k]??1;
+ const count=k=>c.goals.filter(g=>g.cat===k&&!['weight','spend','rating'].includes(g.type)&&g.id!=='nodebt').length||1;
+ /* share = how much of the grade this item can still win back */
+ const push=(g,name,time,why,log,share)=>todo.push({name,time,why,log,cat:g.cat,score:W(g.cat)/count(g.cat)*(.5+.5*share)});
+ for(const g of c.goals){if(['weight','spend','rating','nights'].includes(g.type)||g.id==='nodebt')continue;
+  if(g.cat==='bonus'){continue}
+  if(g.pair){const a=Math.max(0,Math.ceil(g.target/2)-(+v[g.id]||0)),b=Math.max(0,Math.ceil(g.target/2)-(+v[g.pair]||0));if(a||b)push(g,a&&b?'Strength and stretching':a?'Strength session':'Stretching session',a&&b?45:a?30:15,`${(+v[g.id]||0)+(+v[g.pair]||0)} of ${g.target} this week`,g.id,.5)}
+  else if(g.type==='check'){if(!v[g.id])push(g,g.name,60,'Not done this week',g.id,1)}
+  else if(g.type==='gmin'){const have=glassMin(wk),short=g.target-have;if(short>0){const p=S.glass.current,idea=S.glass.ideas[0];push(g,p?`${g.name}: ${p.name}`:idea?`Start a glass piece: ${idea.t}`:g.name,Math.min(short,120),`${have} of ${g.target} min`,p?g.id:'epics',Math.min(1,120/g.target))}}
+  else if(g.type==='min'||g.target>20){const have=+v[g.id]||0,short=g.target-have,cap=g.id==='cardio'?60:180;if(short>0){const t=Math.min(short,cap),idea=g.id==='motion'&&parked('design')[0];push(g,idea?`${g.name}: ${idea.t}`:g.name,t,`${have} of ${g.target} min`,g.id,t/g.target)}}
+  else{const have=+v[g.id]||0,short=(g.target||1)-have;if(short>0)push(g,g.name,Math.min(short,3)*30,`${have} of ${g.target} this week`,g.id,Math.min(short,3)/(g.target||1))}}
+ for(const p of S.plans.filter(p=>!p.done))for(const m of p.ms)if(!m.done&&m.due&&m.due<=end)todo.push({name:`${p.name}: ${m.t}`,time:60,why:m.due<now?'Overdue step':`Step due ${fmt(m.due)}`,log:'epics',cat:p.cat,score:9});
+ todo.sort((a,b)=>b.score-a.score);
+ /* bonus ideas once the goals are covered */
+ if(parked('design')[0]&&!todo.some(t=>t.name.includes(parked('design')[0].t)))bonus.push({name:parked('design')[0].t,time:60,why:'From your design parking lot',log:'motion',cat:'creative'});
+ if(parked('other')[0])bonus.push({name:parked('other')[0].t,time:60,why:'From your other ideas',log:'epics',cat:'bonus'});
+ const motion=c.goals.find(g=>g.id==='motion');if(motion&&!todo.some(t=>t.log==='motion')&&!bonus.some(t=>t.log==='motion'))bonus.push({name:`Get ahead on ${motion.name.toLowerCase()}`,time:60,why:'Weekly target already met',log:'motion',cat:'creative'});
+ for(const g of c.goals.filter(g=>g.cat==='bonus'&&g.type!=='rating'))bonus.push({name:g.name,time:30,why:'Bonus points',log:g.id==='chess'&&S.chess?.user?'':g.id,cat:'bonus'});
+ return{todo,bonus}}
+function freeMonth(){const m=today().slice(0,7),wk=curWk(),out=[];
+ for(const x of chalItems(wk))if(x.month===m)out.push({name:x.name,why:`Kept ${weekOf(wk).v['ch:'+x.id]||0} days this week. Keep it today.`,log:'ch:'+x.id,cat:'bonus'});
+ const gd=nextGlassDue();if(!S.glass.current&&gd&&gd<=add(today(),60))out.push({name:'Next glass piece',why:gd<today()?'Overdue':`Due ${fmt(gd)}`,log:'epics',cat:'creative'});
+ for(const p of S.plans.filter(p=>!p.done)){if(p.due&&p.due<=add(today(),45))out.push({name:p.name,why:p.due<today()?'Past its date':`Due ${fmt(p.due)}`,log:'epics',cat:p.cat});
+  for(const s of p.ms)if(!s.done&&s.due&&s.due>add(wk,6)&&s.due.slice(0,7)===m)out.push({name:`${p.name}: ${s.t}`,why:`Step due ${fmt(s.due)}`,log:'epics',cat:p.cat})}
+ const need=sideNeed();if(need&&potMonth(m)<need)out.push({name:'Side income',why:`${money(potMonth(m))} of ${money(need)} this month`,log:'side',cat:'money'});
+ return out}
+function freeSheet(){const wk=curWk(),{todo,bonus}=freeIdeas(),left=Math.round((D(add(wk,6))-D(today()))/864e5),month=freeMonth();
+ let room=freeMin;const fit=[],later=[];for(const t of todo){if(t.time<=room){fit.push(t);room-=t.time}else later.push(t)}
+ const extra=[];if(!later.length)for(const t of bonus)if(t.time<=room){extra.push(t);room-=t.time}
+ const row=(t,i)=>`<div class="row"><span class="dot" style="background:${CATS[t.cat].c[0]}"></span><span class="grow">${i!=null?i+1+'. ':''}${esc(t.name)}<span class="muted sm" style="display:block">${t.time?mins(t.time)+'. ':''}${esc(t.why)}</span></span>${t.log?`<button class="link" data-a="goLog" data-x="${esc(t.log)}">${t.log==='epics'||t.log==='side'?'Open':'Log it'}</button>`:''}</div>`;
+ const list=(title,l,num)=>l.length?`<h2>${title}</h2><div class="card list">${l.map((t,i)=>row(t,num?i:null)).join('')}</div>`:'';
+ sheet(head('Free time')+`<div class="seg">${[[120,'2 hours'],[240,'Half day'],[480,'All day']].map(([n,l])=>`<button data-a="freeLen" data-x="${n}" aria-pressed="${freeMin===n}">${l}</button>`).join('')}</div>
+ <p class="muted sm">${left>1?plural(left,'day')+' left in the week after today.':left===1?'The week ends tomorrow.':'Last day of the week.'} Times are rough.</p>`+
+ (todo.length?list('Do these first',fit,true)+list('If there is more time',later):'<div class="card mt">You are caught up for the week.</div>')+list('Bonus ideas',extra)+list('This month',month))}
+
 function runSheet(){const wk=vw,{e,all}=progressOf(wk);
  const row=g=>{const c=CATS[g.cat].c[0],wait=(g.type==='spend'||g.id==='nodebt')&&!g.logged,text=wait?'At check-in':g.type==='check'?(g.p>=1?'Done':'Not yet'):g.pair?g.label.split(', ').pop():g.label.split(', details')[0];
   return`<div class="rr"><p><span>${esc(g.name)}${g.met&&!wait?` <b style="color:${c}">✓</b>`:''}</span><span class="muted sm">${esc(text)}</span></p><div class="rb" style="background:color-mix(in srgb,${c} 20%,transparent)"><i style="width:${Math.min(g.p,1)*100}%;background:${c}"></i></div></div>`};
@@ -609,7 +648,7 @@ function logRow(i,wk){const w=weekOf(wk),today_=taps(wk,i.k),on=today_.length>0,
  const label=i.t==='night'?(i.ch?'Kept it '+when:'In check '+when):'Done '+when;
  const btns=i.t==='glass'&&!S.glass.current?`<p class="muted sm">Start a piece under Epics to log time.</p>`:toggle?`<button data-a="${on?'logUndo':'logAdd'}" data-x="${esc(i.k)}" aria-pressed="${on}">${on?'✓ ':''}${label}</button>`:i.steps.map(n=>`<button data-a="logAdd" data-x="${esc(i.k)}|${n}">+${n}</button>`).join('')+`<button class="undo" data-a="logUndo" data-x="${esc(i.k)}" ${on?'':'disabled'}>Undo</button>`;
  const note=i.t==='check'&&on&&noteOn(i.g)?`<textarea data-i="lognote" data-k="${i.k}" aria-label="What did you do? ${esc(i.name)}" placeholder="What did you do? (optional)">${esc(w.v[i.k+'_n'])}</textarea>`:'';
- return`<div class="lr" style="--c:${c}"><p><span class="dot" style="background:${c}"></span><b>${esc(i.name)}</b>${full?'<em>✓ target met</em>':''}</p><p class="muted sm">${prog}${!toggle&&on?` · ${sumOf(today_)} ${when}`:''}</p><div class="lb">${btns}</div>${note}</div>`}
+ return`<div class="lr" data-k="${esc(i.k)}" style="--c:${c}"><p><span class="dot" style="background:${c}"></span><b>${esc(i.name)}</b>${full?'<em>✓ target met</em>':''}</p><p class="muted sm">${prog}${!toggle&&on?` · ${sumOf(today_)} ${when}`:''}</p><div class="lb">${btns}</div>${note}</div>`}
 function logSheet(){const d=$('#sheet'),keep=d.open&&d.querySelector('.lr')?d.scrollTop:0,wk=logWk(),left=Math.round((D(add(wk,6))-D(logDate()))/864e5);
  const canY=monday(add(today(),-1))>=firstWk()||today()<firstWk();
  sheet(head('Log '+(logBack?'yesterday':'today'))+(canY?`<div class="seg"><button data-a="logDay" data-x="0" aria-pressed="${!logBack}">Today</button><button data-a="logDay" data-x="1" aria-pressed="${!!logBack}">Yesterday</button></div>`:'')+
@@ -830,8 +869,13 @@ function glassBody(){const p=S.glass.current,tot=p.sessions.reduce((t,s)=>t+s.mi
  ${p.next?`<div class="next"><p class="muted sm">Next step</p><p>${esc(p.next)}</p></div>`:''}${thumbs('p:'+p.id,p.sessions.flatMap(s=>(s.photos||[]).map(i=>[i,'s:'+s.id])))}<button class="btn mt" data-a="log">Log a session</button><button class="btn alt" data-a="addPhoto" data-x="p:${p.id}">Add a photo</button>${p.stage===6?'<button class="btn alt" data-a="finishPiece">Finish this piece</button>':''}
  ${p.sessions.length?`<details class="mt"><summary class="muted sm">Sessions</summary>${p.sessions.map((s,i)=>({s,i})).sort((a,b)=>a.s.date<b.s.date?1:-1).slice(0,10).map(({s,i})=>`<div class="row"><span class="grow">${fmt(s.date)}, ${s.min} min<span class="muted sm" style="display:block">${STAGES[s.stage]}${s.did?.trim()?'. '+esc(s.did):''}${s.next?.trim()?'. Next: '+esc(s.next):''}</span></span><button class="link" data-a="delSession" data-x="${i}" aria-label="Delete session">Delete</button></div>`).join('')}</details>`:''}
  <button class="link mt" data-a="retire" style="color:var(--bad)">Retire ${esc(p.name)}</button>`}
+const PARKS={design:'Digital design parking lot',other:'Other ideas parking lot'};
+const parked=k=>S.parks?.[k]||[];
+const parkHtml=k=>`<h2>${PARKS[k]}</h2><div class="card list">${parked(k).map(i=>`<div class="row"><span class="grow" style="overflow-wrap:anywhere">${esc(i.t)}</span><button class="link" data-a="parkDone" data-x="${k}:${i.id}">Done</button><button class="link" data-a="parkDel" data-x="${k}:${i.id}" style="color:var(--muted)" aria-label="Remove ${esc(i.t)}">✕</button></div>`).join('')||'<div class="row muted">Nothing parked yet.</div>'}</div>
+ <form data-f="park" data-x="${k}" class="card"><label class="f" style="margin:0">New idea<input name="t" maxlength="140"></label><button class="btn alt mt">Park it</button></form>`;
 function glassExtras(){const p=S.glass.current,gd=nextGlassDue();let h=`<h2>Glass idea parking lot</h2>${!p&&gd?`<p class="muted sm" style="margin:-4px 0 10px">Next glass piece due ${fmt(gd)}${gd<today()?' (overdue)':''}, every ${S.settings.glassEvery||3} months.</p>`:p?`<p class="muted sm" style="margin:-4px 0 10px">Ideas wait here until your current piece is finished.</p>`:''}<div class="card list">${S.glass.ideas.map(i=>`<div class="row"><span class="grow">${esc(i.t)}</span>${p?'':`<button class="link" data-a="startIdea" data-x="${i.id}">Start</button>`}<button class="link" data-a="delIdea" data-x="${i.id}" style="color:var(--muted)" aria-label="Remove ${esc(i.t)}">✕</button></div>`).join('')||'<div class="row muted">Nothing parked yet.</div>'}</div>
  <form data-f="idea" class="card"><label class="f" style="margin:0">New idea<input name="t" maxlength="140"></label><button class="btn alt mt">Park it</button></form>`;
+ h+=parkHtml('design')+parkHtml('other');
  if(S.glass.past.length)h+=`<h2>Past glass pieces</h2>${[...S.glass.past].reverse().map(x=>`<div class="card"><h3 style="overflow-wrap:anywhere">${esc(x.name)}</h3><p class="muted sm">${x.retired?'Retired':'Finished'} ${fmt(x.end)}, ${plural(x.sessions.length,'session')}, ${hrs(x.sessions.reduce((t,s)=>t+s.min,0))}${x.retired?'. '+esc(x.why):''}</p>${thumbs('p:'+x.id,x.sessions.flatMap(s=>(s.photos||[]).map(i=>[i,'s:'+s.id])))}<button class="link" data-a="addPhoto" data-x="p:${x.id}">Add photo</button></div>`).join('')}`;
  const f=S.finished.filter(f=>!f.retired),t=tagMinutes('projects');
  if(f.length)h+=`<h2>Finished design projects</h2>${[...f].reverse().map(f=>`<div class="card"><h3 style="overflow-wrap:anywhere">${esc(f.name)}</h3><p class="muted sm">Finished ${fmt(f.end)}${t.get(f.name)?', '+hrs(t.get(f.name)):''}</p>${thumbs('m:'+f.id)}<div style="display:flex;gap:16px"><button class="link" data-a="addPhoto" data-x="m:${f.id}">Add photo</button><button class="link" data-a="reopen" data-x="${f.id}" style="color:var(--muted)">Reopen</button></div></div>`).join('')}`;
@@ -1049,7 +1093,10 @@ chessSync:()=>chessSync().then(()=>{if($('#flow').open)drawFlow()}),retireProj(x
  delIdea(x){if(confirm('Remove this idea?')){S.glass.ideas=S.glass.ideas.filter(i=>i.id!==x);save();render()}},
  editGoal(x){x==='spend'?moneySheet():x==='chessElo'?chessSheet():goalSheet(x)},addGoal(){goalSheet('')},delGoal(x){if(confirm('Delete this goal? Finished weeks keep their grades.')){S.settings.goals=S.settings.goals.filter(g=>g.id!==x);refreshSnap();save();closeSheet();render()}},
  openEpics(){tab='glass';render();toTop()},editChal:chalSheet,
- weekRun:runSheet,
+ weekRun:runSheet,freeTime:freeSheet,freeLen(x){freeMin=+x;freeSheet()},
+ goLog(x){if(x==='epics'){closeSheet();tab='glass';render();toTop();return}if(x==='side')return A.side();logBack=0;logSheet();[...$('#sheet').querySelectorAll('.lr')].find(r=>r.dataset.k===x)?.scrollIntoView({block:'center'})},
+ parkDone(x){const[k,id]=x.split(':');S.parks[k]=parked(k).filter(i=>i.id!==id);save();render();toast('Nice. Cleared from the list.')},
+ parkDel(x){const[k,id]=x.split(':');if(confirm('Remove this idea?')){S.parks[k]=parked(k).filter(i=>i.id!==id);save();render()}},
  debtBy:debtBySheet,balances:balancesSheet,extraPay:extraSheet,undoExtra(x){const e=S.extraPays?.[+x],c=allCards().find(c=>c.id===e?.card);if(c)c.bal=(c.bal||0)+e.amt;if(e)S.extraPays.splice(+x,1);recordBalance();save();extraSheet();render()},
  quickLog(){logBack=0;logSheet()},logDay(x){logBack=+x;logSheet()},logAdd(x){const[k,n]=x.split('|');logAdd(k,+n||1);logSheet();render()},logUndo(x){logUndo(x);logSheet();render()},
  jump(x){F.ret=true;F.i=F.steps.indexOf(x);drawFlow()},
@@ -1101,6 +1148,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Obj
   apr(){const n=num(d.apr);if(n==null||n<0||n>60)return fail('Enter a rate between 0 and 60.');S.settings.aprEst=n;save();if($('#sheet').open)paySheet();else{render();toast('Rate saved')}},
   money(){const l=num(d.limit),t=num(d.debt);S.settings.spendSteps=[0,1,2].map(i=>({from:d['m'+i],limit:num(d['s'+i])})).filter(x=>x.from&&x.limit>0);const g=S.settings.goals.find(g=>g.id==='spend');if(g)g.target=l||null;S.settings.debtTarget=t||null;refreshSnap();done()},
   piece(){const n=d.name.trim();if(!n)return fail('Give it a name.');startPiece(n);done()},
+  park(){const t=d.t.trim();if(t){((S.parks??={})[x]??=[]).push({id:uid(),t});done()}},
   idea(){const t=d.t.trim();if(t){S.glass.ideas.push({id:uid(),t});done()}},
   retire(){const w=d.why.trim();if(!w)return fail('Add a short reason.');endPiece({retired:true,why:w});done()},
   debtBy(){if(!d.by||d.by<=today().slice(0,7))return fail('Pick a month after this one.');S.settings.debtBy=d.by;S.payPlan=newPayPlan(d.by);done();toast('Date saved')},
