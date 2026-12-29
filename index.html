@@ -76,6 +76,11 @@ dialog{--bg:#fff;--card:#f1f1f5;--fill:#e4e4ea;--line:#d8d8e0;--edge:#b9b9c4}
 .x{height:44px;padding:0 16px;border-radius:22px;border:1.5px solid var(--edge,var(--line));background:var(--fill);font-size:15px;font-weight:600;flex:none}
 .fmid{flex:1;display:flex;flex-direction:column;justify-content:center;padding:16px 0}
 .fmid h1{font-size:28px;margin:4px 0 6px}
+/* Picked answers take the category's colour */
+.fmid[style]{--accent:var(--c0);--on:var(--t0)}
+@media (prefers-color-scheme:dark){.fmid[style]{--accent:var(--c1);--on:#15120a}}
+.fmid[style] .stages button.now{background:var(--accent);color:var(--on)}
+.fmid[style] .stages button.past{background:color-mix(in srgb,var(--accent) 30%,var(--bg));color:var(--text)}
 .cat{font-weight:700;font-size:15px}
 /* Big header so each check-in screen says which area it is */
 .chead{--c:var(--goal);position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;min-height:84px;margin-top:6px;padding:14px 60px 14px 14px;border-radius:18px;border:1.5px solid color-mix(in srgb,var(--c) 55%,transparent);background:linear-gradient(110deg,color-mix(in srgb,var(--c) 34%,var(--bg)),color-mix(in srgb,var(--c) 10%,var(--bg)))}
@@ -578,6 +583,8 @@ function yearRundown(){const ws=yearWeeks().filter(w=>w<=curWk()),tot=new Map();
  let h=`<h2>Everything you did</h2><div class="card list">${tot.size?[...tot.values()].map(t=>R(t.g.pair?'Strength':t.g.name,amt(t))).join(''):'<div class="row muted">Nothing logged yet.</div>'}${ch.map(([c,n])=>R(`${c.name} (${monthName(c.month)})`,plural(n,'day'))).join('')}</div>`;
  h+=`<h2>Your notes</h2>`+(months.size?[...months].map(([m,l])=>`<p class="muted sm" style="margin:0 4px 6px">${monthName(m)}</p><div class="card list">${l.join('')}</div>`).join(''):'<div class="card muted">Notes you add at check-in show up here.</div>');
  return h}
+function tint(id,wk){const g=cfgOf(wk).goals.find(g=>g.id===id.replace('#2','')),k=id==='challenges'?'bonus':g?.cat;if(!k||!CATS[k])return'';
+ const[c0,c1]=CATS[k].c;return` style="--c0:${c0};--c1:${c1};--t0:${k==='creative'?'#15120a':'#fff'}"`}
 function drawFlow(){
  const{wk,steps,i}=F,id=steps[i],w=weekOf(wk);let h='',hd='',next='Next';
  const top=(icon,t,sub,c)=>`<div class="chead"${c?` style="--c:${c}"`:''}><i aria-hidden="true"><svg viewBox="0 0 24 24">${HICONS[icon]}</svg></i><div class="grow"><b>${t}</b>${sub?`<span>${sub}</span>`:''}</div>${PANES}</div>`;
@@ -599,14 +606,13 @@ function drawFlow(){
    if(g.type==='check')h+=`<div class="yn"><button data-a="set" data-x="1" aria-pressed="${x===true}">Yes</button><button data-a="set" data-x="0" aria-pressed="${x===false}">No</button></div>`;
    else if(g.pair)h+=[[gid,'Strength sessions',x],[g.pair,'Stretching sessions',w.v[g.pair]]].map(([k,t,val])=>`<p class="mt"><b>${t}</b></p><div class="pad">${[0,1,2,3,4,5,6,7].map(n=>`<button data-a="pairSet" data-x="${k}|${n}" aria-pressed="${val===n}">${n===7?'7+':n}</button>`).join('')}</div>`).join('');
    else if(g.type==='weight')h+=`<input class="big" data-i="val" inputmode="decimal" placeholder="lb" value="${x??''}" aria-label="Weight in pounds"><p class="muted center sm">Any weigh-in counts. Scored monthly on progress. Gaining counts against you unless you are at or under your goal.</p>`;
-   else if(g.type==='min'||g.type==='gmin'||g.target>7)h+=`<input class="big" data-i="val" inputmode="numeric" placeholder="0" value="${x??''}" aria-label="${esc(g.name)}"><div class="pad q">${(g.type!=='count'?[10,15,30,60]:[1,2,5,10]).map(n=>`<button data-a="plus" data-x="${n}">+${n}</button>`).join('')}</div><button class="link" data-a="clear" style="align-self:center;margin-top:8px">Clear</button>`;
+   else if(g.type==='min'||g.type==='gmin'||g.target>7)h+=`<input class="big" data-i="val" inputmode="numeric" placeholder="0" value="${x??''}" aria-label="${esc(g.name)}"><div class="pad q">${(g.type!=='count'?[15,30,60,120]:[1,2,5,10]).map(n=>`<button data-a="plus" data-x="${n}">+${n}</button>`).join('')}</div><button class="link" data-a="clear" style="align-self:center;margin-top:8px">Clear</button>`;
    else h+=(gid==='chess'&&w.v[gid]==null?`<div class="center sm"><p class="muted">chess.com saw ${rapidIn(wk)} rapid games this week${S.chess?.rapid?`. Rapid rating ${S.chess.rapid}`:''}. Tap a number to change it.</p><p class="muted">Last synced ${syncAgo()}</p><button class="btn alt" data-a="chessSync" style="width:auto;padding:8px 16px">Sync now</button></div>`:'')+`<div class="pad">${[0,1,2,3,4,5,6,7].map(n=>`<button data-a="set" data-x="${n}" aria-pressed="${x===n}">${n===7&&g.type==='count'?'7+':n}</button>`).join('')}</div>`;
    if(['check','count','min','nights'].includes(g.type)&&noteOn(g))h+=`<label class="f">What did you do?<textarea data-i="note" placeholder="${g.ph||'Example: painted the hallway'}">${esc(w.v[gid+'_n'])}</textarea></label>`;
    if(g.extra){const e=w.v[id+'_x'];h+=`<p class="mt"><b>${esc(g.extra)}?</b></p><div class="two mt"><button class="btn ${e===true?'':'alt'}" style="margin:0" data-a="extra" data-x="1" aria-pressed="${e===true}">Yes</button><button class="btn ${e===false?'':'alt'}" style="margin:0" data-a="extra" data-x="0" aria-pressed="${e===false}">No</button></div>`}}
   if(i===steps.length-2)next='See my grade'}
- $('#flow').innerHTML=`<div class="flow"><div class="ftop"><div class="bar"><i style="width:${i/(steps.length-1)*100}%;background:var(--accent)"></i></div><button class="x" data-a="closeFlow" aria-label="Save and close">Close</button></div>${hd}<div class="fmid">${h}</div><div class="fnav">${i?`<button class="btn alt" data-a="back">Back</button>`:''}<button class="btn" data-a="${id==='result'?'closeFlow':'next'}">${next}</button></div></div>`;fillPhotos()}
+ $('#flow').innerHTML=`<div class="flow"><div class="ftop"><div class="bar"><i style="width:${i/(steps.length-1)*100}%;background:var(--accent)"></i></div><button class="x" data-a="closeFlow" aria-label="Save and close">Close</button></div>${hd}<div class="fmid"${tint(id,wk)}>${h}</div><div class="fnav">${i?`<button class="btn alt" data-a="back">Back</button>`:''}<button class="btn" data-a="${id==='result'?'closeFlow':'next'}">${next}</button></div></div>`;fillPhotos()}
 function setVal(v){const id=F.steps[F.i],w=week(F.wk);if(cfgOf(F.wk).goals.find(g=>g.id===id)?.type==='gmin')return setGlass(F.wk,v);if(v==null)delete w.v[id];else w.v[id]=v;save()}
-const later=()=>{const i=F.i;setTimeout(()=>{if(F&&F.i===i&&$('#flow').open)go(1)},230)};
 
 /* ---------- Charts ---------- */
 function lineChart(series,o={}){
@@ -907,7 +913,7 @@ const A={
  close:closeSheet,closeFlow(){$('#flow').close()},next(){go(1)},back(){go(-1)},
  exception(wk){if(!confirm('Make this an exception week? It is left out of your averages.'))return;const w=week(wk);w.had=!!w.done;w.status='exception';w.done=true;if(!w.snap||wk===curWk())w.snap=liveCfg(wk);save();render()},
   include(wk){const w=week(wk);delete w.status;w.done=!!w.had;delete w.had;if(!w.done)delete w.snap;save();render()},
- set(x){const g=cfgOf(F.wk).goals.find(g=>g.id===F.steps[F.i]);setVal(g.type==='check'?x==='1':+x);drawFlow();if(!g.extra&&!(noteOn(g)&&+x>0))later()},
+ set(x){const g=cfgOf(F.wk).goals.find(g=>g.id===F.steps[F.i]);setVal(g.type==='check'?x==='1':+x);drawFlow()},
  gstage(x){setGlassDetail(F.wk,'stage',+x);drawFlow()},tag(x,b){const id=F.steps[F.i].slice(0,-2),d=week(F.wk).v[id+'_d']??={},l=d[b.dataset.t]??=[];d[b.dataset.t]=l.includes(x)?l.filter(n=>n!==x):[...l,x];save();drawFlow()},moneyTargets:moneySheet,
  extra(x){week(F.wk).v[F.steps[F.i]+'_x']=x==='1';save();drawFlow()},
  plus(x){setVal(minutesOf(F.steps[F.i])+ +x);drawFlow()},clear(){setVal(null);drawFlow()},
