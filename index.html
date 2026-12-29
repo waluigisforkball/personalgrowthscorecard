@@ -544,7 +544,7 @@ function goalRow(g,wk){return`<button class="row" data-a="goal" data-x="${g.type
 function vWeek(){
  const e=evalWeek(vw),cur=curWk(),lit=e.core.filter(g=>g.met).length,pre=today()<firstWk();
  let h=`<div class="nav"><button data-a="wk" data-x="-7" ${vw<=firstWk()?'disabled':''} aria-label="Previous week">‹</button><div class="center"><h1>${vw===cur&&!pre?'This week':'Week of '+fmt(vw)}</h1><p class="muted sm">${fmt(vw)} to ${fmt(add(vw,6))}</p></div><button data-a="wk" data-x="7" ${vw>=cur?'disabled':''} aria-label="Next week">›</button></div>`;
- if(vw===cur)h+=`<button class="btn logbtn" data-a="log">+ Log today</button>`+banners();
+ if(vw===cur)h+=`<button class="btn logbtn" data-a="quickLog">+ Log today</button>`+banners();
  h+=`<div class="card center">${windowSVG(e)}`;
  if(e.excused)h+=`<h3>Exception week</h3><p class="muted sm">Left out of your averages. Your streak is safe.</p>`;
  else h+=`<h3>${e.done?`${e.L==='R'?'Restart':'Grade '+e.L}, ${pc(e.pct)}`:e.any?`${lit} of ${e.core.length} panes lit`:pre?'Your first week starts '+fmt(firstWk(),{weekday:'long',month:'short',day:'numeric'}):'Ready when you are'}</h3><p class="muted sm">${e.done?`${lit} of ${e.core.length} panes lit${e.bonus?`, +${e.bonus} bonus`:''}`:'Finish check-in to see your grade.'}</p>`;
@@ -1001,7 +1001,7 @@ chessSync:()=>chessSync().then(()=>{if($('#flow').open)drawFlow()}),retireProj(x
  delIdea(x){if(confirm('Remove this idea?')){S.glass.ideas=S.glass.ideas.filter(i=>i.id!==x);save();render()}},
  editGoal(x){x==='spend'?moneySheet():x==='chessElo'?chessSheet():goalSheet(x)},addGoal(){goalSheet('')},delGoal(x){if(confirm('Delete this goal? Finished weeks keep their grades.')){S.settings.goals=S.settings.goals.filter(g=>g.id!==x);refreshSnap();save();closeSheet();render()}},
  openEpics(){tab='glass';render();toTop()},editChal:chalSheet,
- log(){logBack=0;logSheet()},logDay(x){logBack=+x;logSheet()},logAdd(x){const[k,n]=x.split('|');logAdd(k,+n||1);logSheet();render()},logUndo(x){logUndo(x);logSheet();render()},
+ quickLog(){logBack=0;logSheet()},logDay(x){logBack=+x;logSheet()},logAdd(x){const[k,n]=x.split('|');logAdd(k,+n||1);logSheet();render()},logUndo(x){logUndo(x);logSheet();render()},
  jump(x){F.ret=true;F.i=F.steps.indexOf(x);drawFlow()},
  homeSet(x){const[k,n]=x.split('|');week(F.wk).v[k]=n==='1';save();drawFlow();render()},
  pairSet(x){const[k,n]=x.split('|');week(F.wk).v[k]=+n;save();drawFlow();render()},
