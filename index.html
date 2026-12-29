@@ -97,10 +97,10 @@ dialog{--bg:#fff;--card:#f1f1f5;--fill:#e4e4ea;--line:#d8d8e0;--edge:#b9b9c4}
 .pad button,.yn button{min-height:66px;border-radius:16px;background:var(--card);font-size:24px;font-weight:600}
 .pad.q button{min-height:52px;font-size:17px}
 .hq{border-bottom:1px solid var(--line);padding:4px 0 16px;margin-bottom:12px}.hq:last-child{border:0;margin:0}.hq>p{margin:0 0 10px;font-size:19px}.hq .two button{min-height:52px;border-radius:14px;background:var(--card);font-size:17px;font-weight:600}.hq button[aria-pressed=true]{background:var(--accent)!important;color:var(--on)}.hq textarea{min-height:56px}
-.hero{display:flex;gap:10px;margin-bottom:12px}.hero .logbtn{flex:1;margin:0;min-height:108px;font-size:19px;border-radius:18px}
-.mini{width:34%;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 8px;border-radius:18px;background:var(--card);border:1.5px solid var(--line)}.mini svg{width:100%;height:68px}.mini span{font-size:12px;font-weight:600;color:var(--muted)}
+.logbtn{margin:0 0 12px;min-height:44px;font-size:16px}
+.winbtn{display:block;width:100%;background:none;padding:0;margin-bottom:6px}.winbtn span{display:block}
 .rr{padding:6px 0}.rr p{display:flex;justify-content:space-between;gap:10px;margin:0 0 6px}.rb{height:12px;border-radius:6px;overflow:hidden}.rb i{display:block;height:100%;border-radius:6px;animation:grow .6s ease-out}
-.rise{animation:rise .6s ease-out;transform-box:fill-box;transform-origin:bottom}@keyframes rise{from{transform:scaleY(0)}}@keyframes grow{from{width:0}}@media (prefers-reduced-motion:reduce){.rise,.rb i{animation:none}}
+@keyframes grow{from{width:0}}@media (prefers-reduced-motion:reduce){.rb i{animation:none}}
 .lr{padding:12px 0;border-bottom:1px solid var(--line)}.lr p{margin:0;display:flex;align-items:center;gap:8px}.lr p em{margin-left:auto;font-style:normal;font-size:13px;font-weight:700;color:#1f9d6b}.lr .lb{display:flex;gap:8px;margin-top:8px}.lr .lb button{flex:1;min-height:46px;border-radius:13px;background:var(--fill);font-weight:700;font-size:16px}.lr .lb .undo{flex:none;width:68px;background:none;font-size:14px;font-weight:600;color:var(--muted)}.lr .lb .undo:disabled{opacity:.3}.lr .lb button[aria-pressed=true]{background:var(--c);color:#fff}.lr textarea{display:block;width:100%;margin-top:8px;min-height:52px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);font:inherit;font-size:16px}
 .yn{display:grid;gap:10px;margin-top:22px}.yn button{font-size:18px}
 .pad button[aria-pressed=true],.yn button[aria-pressed=true]{background:var(--accent);color:var(--on)}
@@ -544,25 +544,23 @@ function banners(){
  return b.slice(0,4).join('')}
 const monthAsk=m=>(isQEnd(m)?'Waist, rings and card balance.':'Rings and card balance.');
 function goalRow(g,wk){return`<button class="row" data-a="goal" data-x="${g.type==='chal'?'challenges':g.type==='ms'?'epics':g.type==='rating'?'chess':g.id}" data-w="${wk}"><span class="dot" style="background:${CATS[g.area||g.cat].c[0]};opacity:${g.met?1:.25}"></span><span class="grow"><b style="font-weight:600">${esc(g.name)}</b><span class="muted sm" style="display:block">${g.type==='chal'?`${CK.includes(g.area)?CATS[g.area].n+', ':''}ends ${fmt(g.ends)}. `:''}${g.label}</span>${['check','weight','ms','rating'].includes(g.type)?'':`<span class="bar" style="display:block"><i style="width:${g.bar*100}%;background:${g.type==='spend'&&g.bar>=1&&!g.met?'var(--bad)':CATS[g.cat].c[0]}"></i></span>`}</span><span aria-label="${g.met?'Met':'Not met yet'}" style="font-weight:700;color:${g.met?'#1f9d6b':'var(--muted)'}">${g.met?'✓':'›'}</span></button>`}
-/* Week progress: how full each category is, shown as a small window beside Log today. */
+/* Week progress by category, for the rundown behind the big window. */
 function progressOf(wk){const e=evalWeek(wk),w=cfgOf(wk).weights,cats={};let sum=0,wt=0;
  for(const k of CK){const l=e.core.filter(g=>g.cat===k);if(!l.length)continue;const p=l.reduce((t,g)=>t+g.p*(g.wt||1),0)/l.reduce((t,g)=>t+(g.wt||1),0),cw=w[k]??S.settings.weights[k];cats[k]=p;sum+=p*cw;wt+=cw}
  return{e,cats,all:wt?sum/wt:0}}
-function miniWindow(cats){const ks=Object.keys(cats),n=ks.length,W=n*20;
- return`<svg viewBox="0 0 ${W} 88" aria-hidden="true">${ks.map((k,i)=>{const top=6+Math.abs(i-(n-1)/2)*12,h=86-top,f=h*cats[k],c=CATS[k].c[0],x=i*20+1;return`<rect x="${x}" y="${top}" width="18" height="${h}" rx="3" fill="${c}" fill-opacity=".18"/><rect class="rise" x="${x}" y="${86-f}" width="18" height="${f}" rx="3" fill="${c}"/>`}).join('')}</svg>`}
-function heroRow(){const wk=curWk(),done=Object.values(weekOf(wk).days?.[today()]||{}).some(l=>l.length),pr=weekOf(wk).status?null:progressOf(wk);
- return`<div class="hero">${pr?`<button class="mini" data-a="weekRun" aria-label="This week ${Math.round(pr.all*100)}% filled. Show the rundown.">${miniWindow(pr.cats)}<span>${Math.round(pr.all*100)}% filled</span></button>`:''}<button class="btn logbtn" data-a="quickLog">${done?'✓ Logged today':'+ Log today'}</button></div>`}
-function runSheet(){const wk=curWk(),{e,all}=progressOf(wk);
+function logButton(){const done=Object.values(weekOf(curWk()).days?.[today()]||{}).some(l=>l.length);
+ return`<button class="btn logbtn" data-a="quickLog">${done?'✓ Logged today':'+ Log today'}</button>`}
+function runSheet(){const wk=vw,{e,all}=progressOf(wk);
  const row=g=>{const c=CATS[g.cat].c[0],wait=(g.type==='spend'||g.id==='nodebt')&&!g.logged,text=wait?'At check-in':g.type==='check'?(g.p>=1?'Done':'Not yet'):g.pair?g.label.split(', ').pop():g.label.split(', details')[0];
   return`<div class="rr"><p><span>${esc(g.name)}${g.met&&!wait?` <b style="color:${c}">✓</b>`:''}</span><span class="muted sm">${esc(text)}</span></p><div class="rb" style="background:color-mix(in srgb,${c} 20%,transparent)"><i style="width:${Math.min(g.p,1)*100}%;background:${c}"></i></div></div>`};
  const part=(t,l)=>l.length?`<h2>${t}</h2><div class="card">${l.map(row).join('')}</div>`:'';
- sheet(head('This week')+`<p class="muted sm">${fmt(wk)} to ${fmt(add(wk,6))}. ${Math.round(all*100)}% filled so far.</p>`+CK.map(k=>part(CATS[k].n,e.core.filter(g=>g.cat===k))).join('')+part('Bonus',e.goals.filter(g=>g.cat==='bonus'&&!g.skip))+`<button class="btn mt" data-a="quickLog">Log today</button>`)}
+ sheet(head(wk===curWk()?'This week':'Week of '+fmt(wk))+`<p class="muted sm">${fmt(wk)} to ${fmt(add(wk,6))}. ${Math.round(all*100)}% filled so far.</p>`+CK.map(k=>part(CATS[k].n,e.core.filter(g=>g.cat===k))).join('')+part('Bonus',e.goals.filter(g=>g.cat==='bonus'&&!g.skip))+(wk===curWk()?`<button class="btn mt" data-a="quickLog">Log today</button>`:''))}
 
 function vWeek(){
  const e=evalWeek(vw),cur=curWk(),lit=e.core.filter(g=>g.met).length,pre=today()<firstWk();
  let h=`<div class="nav"><button data-a="wk" data-x="-7" ${vw<=firstWk()?'disabled':''} aria-label="Previous week">‹</button><div class="center"><h1>${vw===cur&&!pre?'This week':'Week of '+fmt(vw)}</h1><p class="muted sm">${fmt(vw)} to ${fmt(add(vw,6))}</p></div><button data-a="wk" data-x="7" ${vw>=cur?'disabled':''} aria-label="Next week">›</button></div>`;
- if(vw===cur)h+=heroRow()+banners();
- h+=`<div class="card center">${windowSVG(e)}`;
+ if(vw===cur)h+=logButton()+banners();
+ h+=`<div class="card center">${e.excused?windowSVG(e):`<button class="winbtn" data-a="weekRun" aria-label="Show this week's progress by goal">${windowSVG(e)}<span class="muted sm">Tap for details</span></button>`}`;
  if(e.excused)h+=`<h3>Exception week</h3><p class="muted sm">Left out of your averages. Your streak is safe.</p>`;
  else h+=`<h3>${e.done?`${e.L==='R'?'Restart':'Grade '+e.L}, ${pc(e.pct)}`:e.any?`${lit} of ${e.core.length} panes lit`:pre?'Your first week starts '+fmt(firstWk(),{weekday:'long',month:'short',day:'numeric'}):'Ready when you are'}</h3><p class="muted sm">${e.done?`${lit} of ${e.core.length} panes lit${e.bonus?`, +${e.bonus} bonus`:''}`:'Finish check-in to see your grade.'}</p>`;
  h+=e.excused?`<button class="btn alt mt" data-a="include" data-x="${vw}">Count this week again</button></div>`:`<button class="btn mt" data-a="checkin" data-x="${vw}">${e.done?'Edit check-in':'Start check-in'}</button><button class="link" data-a="exception" data-x="${vw}" style="margin-top:6px">Exception week</button></div>`;
