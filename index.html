@@ -535,9 +535,9 @@ function vWeek(){
  let h=`<div class="nav"><button data-a="wk" data-x="-7" ${vw<=firstWk()?'disabled':''} aria-label="Previous week">‹</button><div class="center"><h1>${vw===cur&&!pre?'This week':'Week of '+fmt(vw)}</h1><p class="muted sm">${fmt(vw)} to ${fmt(add(vw,6))}</p></div><button data-a="wk" data-x="7" ${vw>=cur?'disabled':''} aria-label="Next week">›</button></div>`;
  if(vw===cur)h+=banners();
  h+=`<div class="card center">${windowSVG(e)}`;
- if(e.excused)h+=`<h3>${e.w.status==='sick'?'Sick week':'Emergency week'}</h3><p class="muted sm">Left out of your averages. Your streak is paused.</p>`;
+ if(e.excused)h+=`<h3>Exception week</h3><p class="muted sm">Left out of your averages. Your streak is safe.</p>`;
  else h+=`<h3>${e.done?`${e.L==='R'?'Restart':'Grade '+e.L}, ${pc(e.pct)}`:e.any?`${lit} of ${e.core.length} panes lit`:pre?'Your first week starts '+fmt(firstWk(),{weekday:'long',month:'short',day:'numeric'}):'Ready when you are'}</h3><p class="muted sm">${e.done?`${lit} of ${e.core.length} panes lit${e.bonus?`, +${e.bonus} bonus`:''}`:'Finish check-in to see your grade.'}</p>`;
- h+=`<button class="btn mt" data-a="checkin" data-x="${vw}">${e.done?'Edit check-in':'Start check-in'}</button></div>`;
+ h+=e.excused?`<button class="btn alt mt" data-a="include" data-x="${vw}">Count this week again</button></div>`:`<button class="btn mt" data-a="checkin" data-x="${vw}">${e.done?'Edit check-in':'Start check-in'}</button><button class="link" data-a="exception" data-x="${vw}" style="margin-top:6px">Exception week</button></div>`;
  if(vw===cur){const yg=yearGoals();if(yg.length){const ok=yg.filter(g=>g.p>=g.pace-.02).length;h+=`<button class="card banner" data-a="openYear" style="width:100%;text-align:left"><span class="grow"><b>Year goals</b><span class="muted sm" style="display:block">${pre?plural(yg.length,'goal')+' ready to go':`On pace for ${ok} of ${yg.length}`}</span><span class="bar" style="display:block"><i style="width:${yg.reduce((t,g)=>t+g.p,0)/yg.length*100}%;background:var(--accent)"></i></span></span><span class="muted">›</span></button>`}}
  if(vw===cur){const act=S.plans.filter(p=>!p.done);if(act.length)h+=`<h2>Epics</h2><div class="card list">${act.map(p=>{const n=nextStep(p);return`<button class="row" data-a="openEpics" style="width:100%;text-align:left"><span class="dot" style="background:${CATS[p.cat].c[0]}"></span><span class="grow"><b style="font-weight:600">${esc(p.name)}</b><span class="muted sm" style="display:block">${n?`Next: ${esc(n.t)}${n.due?', '+fmt(n.due):''}`:p.ms.length?'All steps done. Mark it complete.':'Add your first step'}</span>${epicBar(p)}</span><span class="muted">›</span></button>`}).join('')}</div>`}
  for(const k of[...CK,'bonus']){const l=e.goals.filter(g=>g.cat===k&&g.type!=='chal');if(!l.length)continue;
@@ -547,7 +547,7 @@ function vWeek(){
  return h}
 
 /* ---------- Check-in flow ---------- */
-function openFlow(wk,gid){if(S.chess?.user&&(!S.chess.at||Date.now()-S.chess.at>6*36e5))chessSync().then(()=>{if($('#flow').open)drawFlow()});const c=cfgOf(wk);F={wk,steps:['status',...c.goals.filter(g=>g.type!=='rating').flatMap(g=>g.page2?[g.id,g.id+'#2']:[g.id]),...(chalItems(wk).length?['challenges']:[]),...(epicItems(wk).some(i=>i.x)?['epics']:[]),'result'],i:0};
+function openFlow(wk,gid){if(S.chess?.user&&(!S.chess.at||Date.now()-S.chess.at>6*36e5))chessSync().then(()=>{if($('#flow').open)drawFlow()});const c=cfgOf(wk);F={wk,steps:[...c.goals.filter(g=>g.type!=='rating').flatMap(g=>g.page2?[g.id,g.id+'#2']:[g.id]),...(chalItems(wk).length?['challenges']:[]),...(epicItems(wk).some(i=>i.x)?['epics']:[]),'result'],i:0};
  if(gid)F.i=Math.max(0,F.steps.indexOf(gid));drawFlow();if(!$('#flow').open)$('#flow').showModal()}
 const minutesOf=id=>id==='glass'?glassMin(F.wk):weekOf(F.wk).v[id]||0;
 function go(n){do F.i=Math.max(0,Math.min(F.steps.length-1,F.i+n));while(F.steps[F.i].endsWith('#2')&&!minutesOf(F.steps[F.i].slice(0,-2)));if(F.steps[F.i]==='result')finish();drawFlow();$('#flow').scrollTop=0}
@@ -581,10 +581,7 @@ function yearRundown(){const ws=yearWeeks().filter(w=>w<=curWk()),tot=new Map();
 function drawFlow(){
  const{wk,steps,i}=F,id=steps[i],w=weekOf(wk);let h='',hd='',next='Next';
  const top=(icon,t,sub,c)=>`<div class="chead"${c?` style="--c:${c}"`:''}><i aria-hidden="true"><svg viewBox="0 0 24 24">${HICONS[icon]}</svg></i><div class="grow"><b>${t}</b>${sub?`<span>${sub}</span>`:''}</div>${PANES}</div>`;
- if(id==='status'){const o=(k,t)=>`<button data-a="status" data-x="${k}" aria-pressed="${(w.status||'')===k&&(k!==''||!!w.done)}">${t}</button>`;
-  hd=top('week','Weekly check-in',`Week of ${fmt(wk)}`);
-  h=`<h1>What kind of week was it?</h1><p class="muted">Sick and emergency weeks don't touch your averages.</p><div class="yn">${o('','Regular week')}${o('sick','Sick week')}${o('emergency','Emergency week')}</div>`}
- else if(id==='challenges'){hd=top('chal','Monthly challenge',[...new Set(chalItems(wk).map(c=>monthName(c.month)))].join(' and '),CATS.bonus.c[0]);h=`<h1>How many days did you keep it?</h1><p class="muted">Bonus only, never hurts your grade.</p>${chalItems(wk).map(c=>{const n=chalDays(c,wk),x=w.v['ch:'+c.id];return`<p class="mt"><b>${esc(c.name)}</b><span class="muted sm" style="display:block">${chalArea(c)}, ends ${fmt(chalEnd(c))}</span></p><div class="pad">${Array.from({length:n+1},(_,i)=>`<button data-a="chalSet" data-x="${c.id}|${i}" aria-pressed="${x===i}">${i}</button>`).join('')}</div>`}).join('')}`;if(i===steps.length-2)next='See my grade'}
+ if(id==='challenges'){hd=top('chal','Monthly challenge',[...new Set(chalItems(wk).map(c=>monthName(c.month)))].join(' and '),CATS.bonus.c[0]);h=`<h1>How many days did you keep it?</h1><p class="muted">Bonus only, never hurts your grade.</p>${chalItems(wk).map(c=>{const n=chalDays(c,wk),x=w.v['ch:'+c.id];return`<p class="mt"><b>${esc(c.name)}</b><span class="muted sm" style="display:block">${chalArea(c)}, ends ${fmt(chalEnd(c))}</span></p><div class="pad">${Array.from({length:n+1},(_,i)=>`<button data-a="chalSet" data-x="${c.id}|${i}" aria-pressed="${x===i}">${i}</button>`).join('')}</div>`}).join('')}`;if(i===steps.length-2)next='See my grade'}
  else if(id==='epics'){const l=epicItems(wk).filter(i=>i.x);hd=top('epics','Epics','Steps due this week');h=`<h1>Did you finish these?</h1><p class="muted">These steps were due this week. Tap the ones you completed.</p><div class="card list mt">${l.map(i=>{const met=!!i.done&&i.done<=add(wk,6);return`<button class="row" data-a="tick" data-x="${i.key}" aria-pressed="${met}" style="width:100%;text-align:left"><span class="dot" style="background:${CATS[i.cat].c[0]}"></span><span class="grow"><b style="font-weight:600">${esc(i.name)}</b><span class="muted sm" style="display:block">${esc(i.epic)}</span></span><span style="font-weight:700;color:${met?'#1f9d6b':'var(--muted)'}">${met?'✓ Done':'Not yet'}</span></button>`}).join('')}</div>`;if(i===steps.length-2)next='See my grade'}
  else if(id==='result'){const e=evalWeek(wk),miss=e.core.filter(g=>!g.met),m=today().slice(0,7);
   if(e.excused)h=`<div class="center">${windowSVG(e)}<h1>Take care of yourself</h1><p class="muted">This week is left out of your averages.</p></div>`;
@@ -678,7 +675,7 @@ function vReport(){
  const last=curWk(),first=firstWk();
  if(rep.mode==='year')return h+vYear();
  if(rep.mode==='week'){const e=evalWeek(rep.w);h+=chev('rw','Week of '+fmt(rep.w),'',rep.w>first,rep.w<last);
-  h+=e.excused?`<div class="card"><h3>${e.w.status==='sick'?'Sick week':'Emergency week'}</h3><p class="muted sm">Left out of your averages.</p></div>`:e.done?gradeCard(e,`${e.core.filter(g=>g.met).length} of ${e.core.length} goals met${e.bonus?`, +${e.bonus} bonus`:''}`,e.cut):`<div class="card"><h3>Not checked in yet</h3><button class="btn mt" data-a="checkin" data-x="${rep.w}">Check in</button></div>`;
+  h+=e.excused?`<div class="card"><h3>Exception week</h3><p class="muted sm">Left out of your averages.</p></div>`:e.done?gradeCard(e,`${e.core.filter(g=>g.met).length} of ${e.core.length} goals met${e.bonus?`, +${e.bonus} bonus`:''}`,e.cut):`<div class="card"><h3>Not checked in yet</h3><button class="btn mt" data-a="checkin" data-x="${rep.w}">Check in</button></div>`;
   const nt=weekNotes(rep.w);if(nt.length)h+=`<h2>What you did</h2><div class="card list">${nt.map(x=>noteRow(x)).join('')}</div>`;
   if(e.done&&!e.excused)h+=focusCard(rep.w);
   h+=`<h2>Weekly grades</h2><div class="card"><p class="muted sm">Last 12 weeks. Darker bars are winning weeks.</p>${barChart(ws.map(evalWeek))}</div>`}
@@ -908,7 +905,8 @@ const A={
  wk(x){vw=add(vw,+x);render()},checkin(x){openFlow(x)},goal(x,b){openFlow(b.dataset.w,x)},
  hideInstall(){S.installHint=false;save();render()},setup:setupSheet,grading:gradingSheet,month:monthSheet,cat:catSheet,
  close:closeSheet,closeFlow(){$('#flow').close()},next(){go(1)},back(){go(-1)},
- status(x){const w=week(F.wk);if(x){w.status=x;save();F.i=F.steps.length-1;finish();drawFlow()}else{delete w.status;save();go(1)}},
+ exception(wk){if(!confirm('Make this an exception week? It is left out of your averages.'))return;const w=week(wk);w.had=!!w.done;w.status='exception';w.done=true;if(!w.snap||wk===curWk())w.snap=liveCfg(wk);save();render()},
+  include(wk){const w=week(wk);delete w.status;w.done=!!w.had;delete w.had;if(!w.done)delete w.snap;save();render()},
  set(x){const g=cfgOf(F.wk).goals.find(g=>g.id===F.steps[F.i]);setVal(g.type==='check'?x==='1':+x);drawFlow();if(!g.extra&&!(noteOn(g)&&+x>0))later()},
  gstage(x){setGlassDetail(F.wk,'stage',+x);drawFlow()},tag(x,b){const id=F.steps[F.i].slice(0,-2),d=week(F.wk).v[id+'_d']??={},l=d[b.dataset.t]??=[];d[b.dataset.t]=l.includes(x)?l.filter(n=>n!==x):[...l,x];save();drawFlow()},moneyTargets:moneySheet,
  extra(x){week(F.wk).v[F.steps[F.i]+'_x']=x==='1';save();drawFlow()},
