@@ -560,7 +560,7 @@ const isHome=g=>g.cat==='home'&&g.type==='check';
 function openFlow(wk,gid){if(S.chess?.user&&(!S.chess.at||Date.now()-S.chess.at>6*36e5))chessSync().then(()=>{if($('#flow').open)drawFlow()});const c=cfgOf(wk);F={wk,steps:[...new Set(c.goals.filter(g=>g.type!=='rating').flatMap(g=>isHome(g)?['home']:g.page2?[g.id,g.id+'#2']:[g.id])),...(chalItems(wk).length?['challenges']:[]),...(epicItems(wk).some(i=>i.x)?['epics']:[]),'result'],i:0};
  if(gid){const g=c.goals.find(g=>g.id===gid);F.i=Math.max(0,F.steps.indexOf(g&&isHome(g)?'home':gid))}$('#flow').innerHTML='';drawFlow();if(!$('#flow').open)$('#flow').showModal()}
 const minutesOf=id=>id==='glass'?glassMin(F.wk):weekOf(F.wk).v[id]||0;
-function go(n){do F.i=Math.max(0,Math.min(F.steps.length-1,F.i+n));while(F.steps[F.i].endsWith('#2')&&!minutesOf(F.steps[F.i].slice(0,-2)));if(F.steps[F.i]==='result')finish();drawFlow();$('#flow').scrollTop=0}
+function go(n){const id=F.steps[F.i];if(F.ret&&n>0&&!(F.steps[F.i+1]===id+'#2'&&minutesOf(id)))n=F.steps.length;if(n<0)F.ret=false;do F.i=Math.max(0,Math.min(F.steps.length-1,F.i+n));while(F.steps[F.i].endsWith('#2')&&!minutesOf(F.steps[F.i].slice(0,-2)));if(F.steps[F.i]==='result'){F.ret=false;finish()}drawFlow();$('#flow').scrollTop=0}
 function finish(){const w=week(F.wk);w.done=true;if(!w.snap||F.wk===curWk())w.snap=liveCfg(F.wk);save()}
 function sessionForm(wk){
  const t=today(),d=wk?(t>=wk&&t<=add(wk,6)?t:t<wk?wk:add(wk,6)):t,p=S.glass.current;
@@ -590,6 +590,17 @@ function yearRundown(){const ws=yearWeeks().filter(w=>w<=curWk()),tot=new Map();
  return h}
 function tint(id,wk){const g=cfgOf(wk).goals.find(g=>g.id===id.replace('#2','')),k=id==='challenges'?'bonus':id==='home'?'home':g?.cat;if(!k||!CATS[k])return'';
  const[c0,c1]=CATS[k].c;return` style="--c0:${c0};--c1:${c1};--t0:${k==='creative'?'#15120a':'#fff'}"`}
+/* Questions left blank, for the list on the grade screen. */
+function unanswered(wk){const v=weekOf(wk).v,out=[],no=x=>x==null||x==='',add1=(step,name,cat)=>out.push({step,name,cat});
+ for(const g of cfgOf(wk).goals){if(g.type==='rating')continue;const step=isHome(g)?'home':g.id;
+  if(g.type==='gmin'){if(!glassMin(wk)&&!retiredIn(wk))add1(step,g.name,g.cat)}
+  else if(g.type==='glass'){if(!sessionsIn(wk).length&&!retiredIn(wk))add1(step,g.name,g.cat)}
+  else if(g.type==='spend'){if(g.target&&no(v[g.id]))add1(step,g.name,g.cat)}
+  else if(g.pair){if(no(v[g.id]))add1(step,'Strength sessions',g.cat);if(no(v[g.pair]))add1(step,'Stretching sessions',g.cat)}
+  else if(no(v[g.id])&&!(g.id==='chess'&&S.chess?.user))add1(step,g.name,g.cat);
+  if(g.extra&&v[g.id+'_x']===undefined)add1(step,g.extra,g.cat)}
+ for(const c of chalItems(wk))if(no(v['ch:'+c.id]))add1('challenges',c.name,'bonus');
+ return out}
 function drawFlow(){
  const{wk,steps,i}=F,id=steps[i],w=weekOf(wk),was=$('#flow .fbody'),keep=was&&was.dataset.s===id?was.scrollTop:0;let h='',hd='',next='Next';
  const top=(icon,t,sub,c)=>`<div class="chead"${c?` style="--c:${c}"`:''}><i aria-hidden="true"><svg viewBox="0 0 24 24">${HICONS[icon]}</svg></i><div class="grow"><b>${t}</b>${sub?`<span>${sub}</span>`:''}</div>${PANES}</div>`;
@@ -600,7 +611,7 @@ function drawFlow(){
  else if(id==='result'){const e=evalWeek(wk),miss=e.core.filter(g=>!g.met),m=today().slice(0,7);
   if(e.excused)h=`<div class="center">${windowSVG(e)}<h1>Take care of yourself</h1><p class="muted">This week is left out of your averages.</p></div>`;
   else h=`<div class="center">${windowSVG(e,true)}<h1>${e.L==='R'?'Restart':'Grade '+e.L}, ${pc(e.pct)}</h1><p class="muted">${MSG[e.L]}</p></div><div class="card list mt">${CK.filter(k=>e.cats[k]!=null).map(k=>`<div class="row"><span class="dot" style="background:${CATS[k].c[0]}"></span><span class="grow">${CATS[k].n}</span><span class="muted sm">${pc(e.cats[k])}</span>${badge(letter(e.cats[k],e.cut))}</div>`).join('')}${e.bonus?`<div class="row"><span class="grow">Bonus</span><b>+${e.bonus}</b></div>`:''}</div>${miss.length?`<p class="muted sm">Short of target: ${miss.map(g=>esc(g.name)+(g.partial&&g.p>0?` (${pc(g.p*100)})`:'')).join(', ')}. Everything starts fresh next week.</p>`:''}`;
-  if(!e.excused)h+=focusCard(wk);next='Done'}
+  if(!e.excused){const na=unanswered(wk);if(na.length)h=h.replace('<div class="card list mt">',()=>`<p class="mt"><b>Not answered (${na.length})</b><span class="muted sm" style="display:block">Blank counts as zero or No. Tap one to fill it in.</span></p><div class="card list">${na.map(u=>`<button class="row" data-a="jump" data-x="${u.step}" style="width:100%;text-align:left"><span class="dot" style="background:${CATS[u.cat].c[0]}"></span><span class="grow">${esc(u.name)}</span><span class="muted">›</span></button>`).join('')}</div><div class="card list mt">`);h+=focusCard(wk)}next='Done'}
  else{const pg2=id.endsWith('#2'),gid=pg2?id.slice(0,-2):id,g=evalGoal(cfgOf(wk).goals.find(g=>g.id===gid),wk),x=g.type==='gmin'?glassMin(wk)||undefined:(gid==='chess'&&w.v[gid]==null?rapidIn(wk):w.v[gid]),k=CATS[g.cat];
   hd=top(g.cat,g.cat==='bonus'?'Side quest':k.n,g.cat==='bonus'?'Bonus only':'',k.c[0]);h='';
   if(pg2&&g.page2==='glass'){const d=w.v.glass_d||{};h+=`<h1>What did you work on?</h1><p class="muted">${g.dw?`These details are ${g.dw}% of your stained glass grade.`:'For your own notes.'} <b id="gscore">${pc(g.p*100)} so far</b></p><p class="mt"><b>Stage</b></p><div class="stages" style="margin:8px 0 0">${STAGES.map((t,j)=>`<button data-a="gstage" data-x="${j}" class="${d.stage===j?'now':''}" aria-pressed="${d.stage===j}">${t}</button>`).join('')}</div><label class="f">What did you do?<textarea data-i="gd" data-k="did">${esc(d.did)}</textarea></label><label class="f">Next step<textarea data-i="gd" data-k="next" placeholder="What will you do first next time?">${esc(d.next)}</textarea></label>`;const ls=S.glass.current?.sessions.filter(t=>t.date>=wk&&t.date<=add(wk,6)).at(-1);if(ls)h+=thumbs('s:'+ls.id)+`<button class="btn alt mt" data-a="addPhoto" data-x="s:${ls.id}">Add a photo (optional)</button>`}
@@ -618,6 +629,7 @@ function drawFlow(){
    if(['check','count','min','nights'].includes(g.type)&&noteOn(g))h+=`<label class="f">What did you do?<textarea data-i="note" placeholder="${g.ph||'Example: painted the hallway'}">${esc(w.v[gid+'_n'])}</textarea></label>`;
    if(g.extra){const e=w.v[id+'_x'];h+=`<p class="mt"><b>${esc(g.extra)}?</b></p><div class="two mt"><button class="btn ${e===true?'':'alt'}" style="margin:0" data-a="extra" data-x="1" aria-pressed="${e===true}">Yes</button><button class="btn ${e===false?'':'alt'}" style="margin:0" data-a="extra" data-x="0" aria-pressed="${e===false}">No</button></div>`}}
   if(i===steps.length-2)next='See my grade'}
+ if(F.ret&&id!=='result')next=steps[i+1]===id+'#2'&&minutesOf(id)?'Next':'See my grade';
  $('#flow').innerHTML=`<div class="flow"><div class="ftop"><div class="bar"><i style="width:${i/(steps.length-1)*100}%;background:var(--accent)"></i></div><button class="x" data-a="closeFlow" aria-label="Save and close">Close</button></div>${hd}<div class="fbody" data-s="${id}"><div class="fmid"${tint(id,wk)}>${h}</div></div><div class="fnav"><button class="btn alt" data-a="back" ${i?'':'disabled'}>Back</button><button class="btn" data-a="${id==='result'?'closeFlow':'next'}">${next}</button></div></div>`;$('#flow .fbody').scrollTop=keep;fillPhotos()}
 function setVal(v){const id=F.steps[F.i],w=week(F.wk);if(cfgOf(F.wk).goals.find(g=>g.id===id)?.type==='gmin')return setGlass(F.wk,v);if(v==null)delete w.v[id];else w.v[id]=v;save()}
 
@@ -943,6 +955,7 @@ chessSync:()=>chessSync().then(()=>{if($('#flow').open)drawFlow()}),retireProj(x
  delIdea(x){if(confirm('Remove this idea?')){S.glass.ideas=S.glass.ideas.filter(i=>i.id!==x);save();render()}},
  editGoal(x){x==='spend'?moneySheet():x==='chessElo'?chessSheet():goalSheet(x)},addGoal(){goalSheet('')},delGoal(x){if(confirm('Delete this goal? Finished weeks keep their grades.')){S.settings.goals=S.settings.goals.filter(g=>g.id!==x);refreshSnap();save();closeSheet();render()}},
  openEpics(){tab='glass';render();toTop()},editChal:chalSheet,
+ jump(x){F.ret=true;F.i=F.steps.indexOf(x);drawFlow()},
  homeSet(x){const[k,n]=x.split('|');week(F.wk).v[k]=n==='1';save();drawFlow();render()},
  pairSet(x){const[k,n]=x.split('|');week(F.wk).v[k]=+n;save();drawFlow();render()},
  chalSet(x){const[c,n]=x.split('|');week(F.wk).v['ch:'+c]=+n;save();drawFlow();render()},
