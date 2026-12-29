@@ -781,7 +781,6 @@ function trends(){
  const wt=allWeeks().filter(k=>weekOf(k).v.weight).map(k=>({k,x:fmt(k),y:weekOf(k).v.weight}));if(S.body.weight)wt.unshift({k:'0',x:'Start',y:S.body.weight});
  const T=(n,p,o,u)=>{if(!p.length)return`<div class="card"><h3>${n}</h3><p class="muted sm">No readings yet.</p></div>`;const a=p[0].y,z=p.at(-1).y,d=Math.round((z-a)*10)/10,f=o.f||(x=>x+u);return`<div class="card"><h3>${n}</h3><p class="muted sm">${f(z)}${p.length>1?`, ${d===0?'no change':(d<0?'down ':'up ')+f(Math.abs(d))} since the start`:''}${o.goal!=null?`. Goal ${f(o.goal)}`:''}</p>${lineChart([{p,c:o.c}],{...o,f,label:n})}</div>`};
  let h=T('Card balance',balances(),{c:'#1f9d6b',f:money,goal:0,zero:true},'')+T('Weight',wt,{c:'#2f62d0',goal:S.body.goalWeight},' lb')+T('Waist',series(S.body.waist,'waist'),{c:'#2f62d0',goal:S.body.goalWaist},' in');
- const sy=series(null,'sys'),di=series(null,'dia');h+=sy.length&&di.length?`<div class="card"><h3>Blood pressure</h3><p class="muted sm">Latest ${sy.at(-1).y}/${di.at(-1).y}</p>${lineChart([{p:sy,c:'#c43a55',n:'Top'},{p:di,c:'#e06c83',n:'Bottom'}],{label:'Blood pressure'})}</div>`:T('Blood pressure',[],{},'');
  return h+T('Chess rating',series(S.body.elo,'elo'),{c:'#8052c4',goal:S.body.goalElo},'')}
 function catSheet(k){
  const ev=graded(allWeeks()),m=averageOver([rep.m]).cats[k],q=averageOver(qMonths(qOf(rep.m))).cats[k],y=averageOver(monthsSoFar()).cats[k],hit={};
