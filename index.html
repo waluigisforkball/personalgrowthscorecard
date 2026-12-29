@@ -148,27 +148,27 @@ const num=v=>{const n=parseFloat(String(v).replace(/[$,\s]/g,''));return isFinit
 const money=n=>'$'+Math.round(n).toLocaleString('en-US');
 
 /* ---------- Data ---------- */
-const CATS={health:{n:'Health',c:['#2f62d0','#6790ec']},money:{n:'Money',c:['#1f9d6b','#4fbd8b']},creative:{n:'Creative',c:['#e39b12','#f4bd45']},career:{n:'Career',c:['#c43a55','#e06c83']},bonus:{n:'Side quests',c:['#8052c4','#a583db']}};
-const CK=['health','money','creative','career'];
+const CATS={health:{n:'Health',c:['#2f62d0','#6790ec']},money:{n:'Money',c:['#1f9d6b','#4fbd8b']},creative:{n:'Creative',c:['#e39b12','#f4bd45']},career:{n:'Career',c:['#c43a55','#e06c83']},home:{n:'Home',c:['#0f8ea3','#4bbccf']},bonus:{n:'Side quests',c:['#8052c4','#a583db']}};
+const CK=['health','money','creative','career','home'];
+const BONUS_CAP=6;
 const MSTAGES=['Concept','Storyboard','Style frames','Design','Animation','Sound','Final render'];
 const STAGES=['Design','Pattern','Cutting','Grinding','Foiling','Soldering','Finishing'];
-const defaults=()=>({v:1,rules:3,focus:[],budget:{inc:[],bills:[],cards:[]},spendImp:null,side:[],chess:{user:'',games:[]},tags:{tools:['After Effects','NLE','Cinema 4D','Animate','Blender','Photoshop','Illustrator'],projects:[]},finished:[],proj:{},
- settings:{glassEvery:3,aprEst:22,spendSteps:[],firstGlassDue:'2027-04-30',ringsTarget:20,start:'2027-01-04',jobDate:'2027-05-01',jobDone:false,cut:{B:75,C:60,D:40},weights:{health:1,money:2,creative:1,career:1},bonusPts:3,debtTarget:null,year:{glass:3,motion:6,card:0},
+const defaults=()=>({v:1,rules:4,focus:[],budget:{inc:[],bills:[],cards:[]},spendImp:null,side:[],chess:{user:'',games:[]},tags:{tools:['After Effects','NLE','Cinema 4D','Animate','Blender','Photoshop','Illustrator'],projects:[]},finished:[],proj:{},
+ settings:{glassEvery:3,aprEst:22,spendSteps:[],firstGlassDue:'2027-04-30',ringsTarget:20,start:'2027-01-04',jobDate:'2027-05-01',jobDone:false,cut:{B:75,C:60,D:40},weights:{health:1,money:2,creative:1,career:1,home:.5},bonusPts:3,debtTarget:null,year:{glass:3,motion:6,card:0},
   goals:[
    {id:'cardio',cat:'health',name:'Cardio',q:'How many cardio minutes?',type:'min',target:150,on:true,lock:true},
-   {id:'strength',cat:'health',name:'Strength',q:'How many strength sessions?',type:'count',unit:'sessions',target:2,on:true,lock:true},
-   {id:'stretch',cat:'health',name:'Stretching',q:'How many times did you stretch?',type:'count',unit:'sessions',target:3,on:true},
+   {id:'strength',cat:'health',name:'Strength and stretching',q:'Strength and stretching this week',type:'count',unit:'sessions',target:4,pair:'stretch',min:2,on:true,lock:true},
    {id:'weight',cat:'health',name:'Weigh-in',q:'What did the scale say?',type:'weight',on:true},
-   {id:'snacks',cat:'health',name:'No late snacks',q:'How many nights did you skip late snacks?',type:'nights',target:5,on:true},
-   {id:'sleep',cat:'health',name:'Good sleep',q:'How many nights did you sleep well?',type:'nights',target:5,on:true},
    {id:'drinks',cat:'health',name:'Drinks in check',q:'How many nights were drinks in check?',type:'nights',target:5,on:true},
-   {id:'spend',cat:'money',name:'Weekly spending',type:'spend',target:null,on:true},
-   {id:'basics',cat:'money',name:'Accounts and bills',q:'Did you check your accounts and pay everything on time?',type:'check',on:true},
+   {id:'spend',cat:'money',name:'Weekly spending',type:'spend',wt:2,target:null,on:true},
    {id:'nodebt',cat:'money',name:'No new card debt',q:'Did you avoid new card debt?',type:'check',on:true,lock:true},
    {id:'motion',cat:'creative',name:'Digital design',q:'How many minutes of digital design?',type:'min',target:60,later:120,laterFrom:'2027-05-01',partial:true,page2:'motion',on:true,lock:true},
    {id:'glass',cat:'creative',name:'Stained glass',q:'How many minutes on stained glass?',type:'gmin',target:90,dw:20,partial:true,page2:'glass',on:true,lock:true},
    {id:'school',cat:'career',name:'School work',q:'Did you finish this week\'s school work?',type:'check',end:'2027-04-30',on:true},
    {id:'outreach',cat:'career',name:'Applications and outreach',q:'How many applications or recruiter reach-outs?',type:'count',unit:'sent',target:3,on:true},
+   {id:'homeHouse',cat:'home',name:'Around the house',q:'Did you take care of something around the house?',type:'check',note:true,ph:'Example: painted the hallway',on:true},
+   {id:'homeFamily',cat:'home',name:'Family time',q:'Did you make real time for family?',type:'check',note:true,ph:'What did you do together?',on:true},
+   {id:'homeFriends',cat:'home',name:'Friends',q:'Did you see or catch up with a friend?',type:'check',note:true,ph:'Who, and what did you do?',on:true},
    {id:'chess',cat:'bonus',name:'Rapid chess',q:'How many rapid games did you play?',type:'count',unit:'games',target:3,on:true},
    {id:'chessElo',cat:'bonus',name:'Rapid rating up',type:'rating',on:true},
    {id:'vegan',cat:'bonus',name:'Vegan meals',q:'How many vegan meals?',type:'count',unit:'meals',target:5,on:true}]},
@@ -177,12 +177,19 @@ const defaults=()=>({v:1,rules:3,focus:[],budget:{inc:[],bills:[],cards:[]},spen
  setup:false,lastBackup:null,installHint:true});
 const KEY='scorecard2027';
 /* Older saves graded glass by sessions and had different money and career goals. */
-function migrate(o){o=migrate2(o);if(o.rules>=3||!Array.isArray(o.settings?.goals))return o;
+function migrate(o){return migrate4(migrate3(migrate2(o)))}
+/* Health trimmed to one strength and stretching goal, the bills question dropped, and a Home section added. */
+function migrate4(o){if(o.rules>=4||!Array.isArray(o.settings?.goals)||!o.settings.goals.length)return o;
+ o=JSON.parse(JSON.stringify(o));const N=id=>defaults().settings.goals.find(g=>g.id===id),gone=['stretch','snacks','sleep','basics'];
+ const list=o.settings.goals.filter(g=>!gone.includes(g.id)).map(g=>g.id==='strength'?{...N('strength'),on:g.on}:g.id==='spend'?{...g,wt:2}:g);
+ const at=list.findIndex(g=>g.cat==='bonus');list.splice(at<0?list.length:at,0,...['homeHouse','homeFamily','homeFriends'].filter(id=>!list.some(g=>g.id===id)).map(N));
+ o.settings.goals=list;const st=monday(o.settings.start||'2027-01-04'),m=monday(today()),w=o.weeks?.[m<st?st:m];if(w)delete w.snap;o.rules=4;return o}
+function migrate3(o){if(o.rules>=3||!Array.isArray(o.settings?.goals))return o;
  const old=['After Effects','Cinema 4D','Blender','Motion'],t=o.tags?.tools||[];
  return{...o,rules:3,tags:{projects:[],...o.tags,tools:[...new Set([...defaults().tags.tools,...t.filter(n=>!old.includes(n))])]}}}
 function migrate2(o){if(o.rules>=2||!Array.isArray(o.settings?.goals))return o;
  o=JSON.parse(JSON.stringify(o));const N=id=>defaults().settings.goals.find(g=>g.id===id);
- o.settings.goals=o.settings.goals.flatMap(g=>g.id==='glass'?[{...N('glass'),name:g.name,target:Math.round((g.target||2)*(g.minLen||45))}]:g.id==='motion'?[{...g,partial:true,page2:'motion'}]:g.id==='resume'?[{...N('move'),on:g.on}]:g.id==='moneycheck'?[N('spend'),{...N('basics'),on:g.on}]:g.id==='ontime'?[]:g.id==='strength'&&!o.settings.goals.some(x=>x.id==='stretch')?[g,N('stretch')]:[g]);
+ o.settings.goals=o.settings.goals.flatMap(g=>g.id==='glass'?[{...N('glass'),name:g.name,target:Math.round((g.target||2)*(g.minLen||45))}]:g.id==='motion'?[{...g,partial:true,page2:'motion'}]:g.id==='resume'?[{...g,id:'move'}]:g.id==='moneycheck'?[N('spend')]:g.id==='ontime'?[]:[g]).filter(Boolean);
  const st=monday(o.settings.start||'2027-01-04'),m=monday(today()),cur=m<st?st:m;
  for(const k in o.weeks||{}){const w=o.weeks[k];if(k===cur)delete w.snap;if(!w.snap&&(w.v.moneycheck!==undefined||w.v.ontime!==undefined))w.v.basics=!!w.v.moneycheck&&w.v.ontime!==false}
  o.rules=2;return o}
@@ -373,22 +380,23 @@ function evalGoal(g,wk){
  else if(g.type==='glass'){const n=sessionsIn(wk).filter(s=>s.min>=(g.minLen||0)).length;p=n/g.target;label=`${n} of ${g.target} sessions`;if(retiredIn(wk)){p=0;label='Piece retired this week'}}
  else{const n=(g.id==='chess'&&x==null?rapidIn(wk):x)||0;p=n/g.target;label=g.type==='min'?`${n} of ${g.target} min`:g.type==='nights'?`${n} of ${g.target} nights`:`${n} of ${g.target} ${g.unit||'times'}`;
   if(g.extra){const e=v[g.id+'_x'];p=(Math.min(p,1)+(e?1:0))/2;label+=e?', nothing overdue':e===false?', something overdue':''}}
+ if(g.pair){const a=+x||0,b=+v[g.pair]||0,use=a+Math.min(b,g.target-g.min);p=use/g.target;label=`${a} strength, ${b} stretch, ${Math.min(use,g.target)} of ${g.target} counted`}
  if(g.id==='motion'&&retiredProjIn(wk)){p=0;label='Project retired this week'}
  p=Math.min(p,1);
- const met=p>=1-1e-9,logged=g.type==='rating'?p>0:g.type==='glass'||g.type==='gmin'?p>0||retiredIn(wk):x!==undefined&&x!==null;
- return{...g,p,met,score:g.partial?p:met?1:0,bar:bar??p,label,logged,skip}}
+ const met=p>=1-1e-9,partial=g.partial||(g.cat!=='bonus'&&['count','min','nights'].includes(g.type)),logged=g.pair?x!=null||v[g.pair]!=null:g.type==='rating'?p>0:g.type==='glass'||g.type==='gmin'?p>0||retiredIn(wk):x!==undefined&&x!==null;
+ return{...g,partial,p,met,score:partial?p:met?1:0,bar:bar??p,label,logged,skip}}
 const letter=(p,cut)=>p==null?'X':p>=100-1e-6?'A':p>=cut.B-1e-6?'B':p>=cut.C-1e-6?'C':p>=cut.D-1e-6?'D':'R';
 function evalWeek(wk){
  const w=weekOf(wk),c=cfgOf(wk),gs=[...c.goals.map(g=>evalGoal(g,wk)),...epicGoals(wk),...chalGoals(wk)],core=gs.filter(g=>g.cat!=='bonus'&&!g.skip),cats={};let sum=0,wt=0;
  for(const k of CK){const l=core.filter(g=>g.cat===k);if(!l.length){cats[k]=null;continue}
-  cats[k]=l.reduce((t,g)=>t+g.score,0)/l.length*100;sum+=cats[k]*c.weights[k];wt+=c.weights[k]}
- const bonus=gs.filter(g=>g.cat==='bonus'&&g.met).length*c.pts,pct=Math.min(100,(wt?sum/wt:0)+bonus);
+  cats[k]=l.reduce((t,g)=>t+g.score*(g.wt||1),0)/l.reduce((t,g)=>t+(g.wt||1),0)*100;const cw=c.weights[k]??S.settings.weights[k];sum+=cats[k]*cw;wt+=cw}
+ const bonus=Math.min(BONUS_CAP,gs.filter(g=>g.cat==='bonus'&&g.met).length*c.pts),pct=Math.min(100,(wt?sum/wt:0)+bonus);
  return{wk,w,cut:c.cut,goals:gs,core,cats,bonus,pct,L:letter(pct,c.cut),excused:!!w.status,done:!!w.done,any:gs.some(g=>g.logged)}}
 function allWeeks(){const r=[];for(let k=firstWk(),e=curWk();k<=e;k=add(k,7))r.push(k);return r}
 const graded=ws=>ws.map(evalWeek).filter(e=>e.done&&!e.excused);
 function average(evs){const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
  const o={n:evs.length,pct:mean(evs.map(e=>e.pct)),cats:{}};for(const k of CK)o.cats[k]=mean(evs.map(e=>e.cats[k]).filter(x=>x!=null));return o}
-/* Debt goal: did the card balance fall by the monthly target? Counts like one extra week of Money. */
+/* Debt goal: did the card balance fall by the monthly target? Worth half of the month's Money grade. */
 function debtOf(m){const c=S.months[m]?.card,prev=balances().filter(p=>p.k<m).at(-1),t=S.settings.debtTarget;if(c==null||!prev||!t)return null;const drop=prev.y-c;return{drop,met:c===0||drop>=t}}
 /* Weight and waist are scored on progress, not on logging. Each counts like one extra week of Health. */
 const isQEnd=m=>+m.slice(5,7)%3===0;
@@ -457,7 +465,7 @@ function averageOver(ms){const evs=graded(ms.flatMap(weeksInMonth)),a=average(ev
  if(hx.length&&nH){const old=a.cats.health,now=(old*nH+hx.reduce((x,y)=>x+y,0))/(nH+hx.length),w=S.settings.weights,t=CK.filter(k=>a.cats[k]!=null).reduce((x,k)=>x+w[k],0);a.cats.health=now;a.pct=Math.max(0,Math.min(100,a.pct+(now-old)*w.health/t))}
  const cx=ms.map(sideScore).filter(x=>x!=null),nC=evs.filter(e=>e.cats.career!=null).length;
  if(cx.length&&nC){const old=a.cats.career,now=(old*nC+cx.reduce((x,y)=>x+y*100,0))/(nC+cx.length),w=S.settings.weights,t=CK.filter(k=>a.cats[k]!=null).reduce((x,k)=>x+w[k],0);a.cats.career=now;a.pct=Math.max(0,Math.min(100,a.pct+(now-old)*w.career/t))}
- if(n&&ds.length){const old=a.cats.money,now=(old*n+ds.filter(d=>d.met).length*100)/(n+ds.length),w=S.settings.weights,t=CK.filter(k=>a.cats[k]!=null).reduce((x,k)=>x+w[k],0);a.cats.money=now;a.pct=Math.max(0,Math.min(100,a.pct+(now-old)*w.money/t))}return a}
+ if(n&&ds.length){const old=a.cats.money,now=(old+ds.filter(d=>d.met).length*100/ds.length)/2,w=S.settings.weights,t=CK.filter(k=>a.cats[k]!=null).reduce((x,k)=>x+w[k],0);a.cats.money=now;a.pct=Math.max(0,Math.min(100,a.pct+(now-old)*w.money/t))}return a}
 const monthsSoFar=()=>[...new Set(allWeeks().map(w=>w.slice(0,7)))];
 const weeksInMonth=m=>allWeeks().filter(w=>w.slice(0,7)===m);
 const weeksInQ=q=>{const ms=qMonths(q);return allWeeks().filter(w=>ms.includes(w.slice(0,7)))};
@@ -473,7 +481,7 @@ const refreshSnap=()=>{const w=S.weeks[curWk()];if(w?.done)w.snap=liveCfg(curWk(
 /* ---------- Stained glass window ---------- */
 /* Four rising bars, one per category. Each bar is split into one pane per goal. */
 function windowSVG(e,reveal){
- const W=66,X0=18,base=246,rise=22,H={career:78,creative:120,money:162,health:204},off=e.excused;let s='',n=0;
+ const W=53,X0=18,base=246,rise=22,H={home:50,career:88,creative:126,money:164,health:202},off=e.excused;let s='',n=0;
  Object.keys(H).forEach((k,i)=>{const x=X0+i*W,h=H[k],c=CATS[k].c,gs=e.core.filter(g=>g.cat===k),m=gs.length||1;
   const quad=(a,b)=>{const y=(t,r)=>(base-(h+(r?rise:0))*t/m).toFixed(1);return`M${x} ${y(b)}L${x+W} ${y(b,1)}V${y(a,1)}L${x} ${y(a)}Z`};
   for(let j=0;j<m;j++){const g=gs[j],col=c[j%2];s+=`<path d="${quad(j,j+1)}" fill="${col}" fill-opacity=".14"/>`;
@@ -533,9 +541,9 @@ function vWeek(){
  if(vw===cur){const yg=yearGoals();if(yg.length){const ok=yg.filter(g=>g.p>=g.pace-.02).length;h+=`<button class="card banner" data-a="openYear" style="width:100%;text-align:left"><span class="grow"><b>Year goals</b><span class="muted sm" style="display:block">${pre?plural(yg.length,'goal')+' ready to go':`On pace for ${ok} of ${yg.length}`}</span><span class="bar" style="display:block"><i style="width:${yg.reduce((t,g)=>t+g.p,0)/yg.length*100}%;background:var(--accent)"></i></span></span><span class="muted">›</span></button>`}}
  if(vw===cur){const act=S.plans.filter(p=>!p.done);if(act.length)h+=`<h2>Epics</h2><div class="card list">${act.map(p=>{const n=nextStep(p);return`<button class="row" data-a="openEpics" style="width:100%;text-align:left"><span class="dot" style="background:${CATS[p.cat].c[0]}"></span><span class="grow"><b style="font-weight:600">${esc(p.name)}</b><span class="muted sm" style="display:block">${n?`Next: ${esc(n.t)}${n.due?', '+fmt(n.due):''}`:p.ms.length?'All steps done. Mark it complete.':'Add your first step'}</span>${epicBar(p)}</span><span class="muted">›</span></button>`}).join('')}</div>`}
  for(const k of[...CK,'bonus']){const l=e.goals.filter(g=>g.cat===k&&g.type!=='chal');if(!l.length)continue;
-  h+=`<div style="display:flex;align-items:center;margin:22px 4px 8px"><h2 class="grow" style="margin:0;display:flex;align-items:center;gap:8px"><i style="width:10px;height:10px;border-radius:50%;background:${CATS[k].c[0]};flex:none"></i>${CATS[k].n}${k==='money'&&cfgOf(vw).weights.money!==1?` <span class="muted sm" style="font-weight:400">counts ${cfgOf(vw).weights.money}x</span>`:''}</h2>${k==='bonus'?`<span class="muted sm">+${cfgOf(vw).pts} each</span>`:!e.excused&&e.done?badge(letter(e.cats[k],e.cut)):e.excused?'':`<span class="muted sm">${l.filter(g=>g.met).length} of ${l.filter(g=>!g.skip).length}</span>`}</div><div class="card list">${l.map(g=>goalRow(g,vw)).join('')}</div>`}
+  h+=`<div style="display:flex;align-items:center;margin:22px 4px 8px"><h2 class="grow" style="margin:0;display:flex;align-items:center;gap:8px"><i style="width:10px;height:10px;border-radius:50%;background:${CATS[k].c[0]};flex:none"></i>${CATS[k].n}${k==='money'&&cfgOf(vw).weights.money!==1?` <span class="muted sm" style="font-weight:400">counts ${cfgOf(vw).weights.money}x</span>`:''}</h2>${k==='bonus'?`<span class="muted sm">+${cfgOf(vw).pts} each, up to ${BONUS_CAP}</span>`:!e.excused&&e.done?badge(letter(e.cats[k],e.cut)):e.excused?'':`<span class="muted sm">${l.filter(g=>g.met).length} of ${l.filter(g=>!g.skip).length}</span>`}</div><div class="card list">${l.map(g=>goalRow(g,vw)).join('')}</div>`}
  const ch=e.goals.filter(g=>g.type==='chal');
- if(ch.length)h+=`<div style="display:flex;align-items:center;margin:22px 4px 8px"><h2 class="grow" style="margin:0;display:flex;align-items:center;gap:8px"><i style="width:10px;height:10px;border-radius:50%;background:${CATS.bonus.c[0]};flex:none"></i>Monthly challenges</h2><span class="muted sm">+${cfgOf(vw).pts} each</span></div><div class="card list">${ch.map(g=>goalRow(g,vw)).join('')}</div>`;
+ if(ch.length)h+=`<div style="display:flex;align-items:center;margin:22px 4px 8px"><h2 class="grow" style="margin:0;display:flex;align-items:center;gap:8px"><i style="width:10px;height:10px;border-radius:50%;background:${CATS.bonus.c[0]};flex:none"></i>Monthly challenges</h2><span class="muted sm">shares the +${BONUS_CAP} cap</span></div><div class="card list">${ch.map(g=>goalRow(g,vw)).join('')}</div>`;
  return h}
 
 /* ---------- Check-in flow ---------- */
@@ -551,7 +559,7 @@ function sessionForm(wk){
  <label class="f">What did you do?<textarea name="did"></textarea></label><label class="f">Next step<textarea name="next" placeholder="What will you do first next time?"></textarea></label><p class="err" hidden></p><button class="btn mt alt">Save session</button></form>`}
 const startForm=()=>`<form data-f="piece"><label class="f">Name your piece<input name="name" maxlength="80" placeholder="Example: kitchen window panel"></label><p class="err" hidden></p><button class="btn mt">Start piece</button></form>`;
 const MSG={A:'Excellent week. Enjoy it.',B:'That is a winning week.',C:'Solid base. One or two more and it is a win.',D:'You showed up and you know where to aim.',R:'Fresh start on Monday. Nothing carries over.'};
-const HICONS={health:'<path d="M3 12h4l2.5-6 4 12 2.5-6h5"/>',money:'<path d="M12 3v18M16.5 7.5C15.5 6 14 5.5 12 5.5c-2.5 0-4.2 1.2-4.2 3.1 0 4.400 9 2.2 9 6.600 0 2-1.900 3.300-4.800 3.300-2.200 0-4-.8-4.900-2.400"/>',
+const HICONS={home:'<path d="m3 11 9-7.500 9 7.500M5.500 9.500V20h13V9.500M10 20v-5.500h4V20"/>',health:'<path d="M3 12h4l2.5-6 4 12 2.5-6h5"/>',money:'<path d="M12 3v18M16.5 7.5C15.5 6 14 5.5 12 5.5c-2.5 0-4.2 1.2-4.2 3.1 0 4.400 9 2.2 9 6.600 0 2-1.900 3.300-4.800 3.300-2.200 0-4-.8-4.900-2.400"/>',
  creative:'<path d="M20.5 3.500c-2 0-7 4.500-10 8.500l2 2c4-3 8.500-8 8.500-10 0-.3-.2-.5-.5-.5zM9.500 13c-2.500 0-3.500 1.800-3.500 3.500 0 1.500-1 2.800-2.500 3.500 1 .6 2.200 1 3.500 1 3 0 4.500-2.200 4.500-4.500z"/>',career:'<rect x="3" y="7.500" width="18" height="12.500" rx="2.500"/><path d="M8.500 7.500V5.500a1.500 1.500 0 0 1 1.500-1.500h4a1.500 1.500 0 0 1 1.500 1.500v2M3 13h18"/>',
  bonus:'<path d="m12 3 2.600 5.600 6 .8-4.400 4.200 1.100 6L12 16.700l-5.300 2.900 1.100-6-4.400-4.200 6-.8z"/>',chal:'<path d="M5 21V4M5 4.500h12.500l-2.500 4 2.500 4H5"/>',
  week:'<rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 10h17M8 3v4M16 3v4"/>',epics:'<path d="M3 20h5v-5h5v-5h5V5h3"/>'};
@@ -561,12 +569,13 @@ const noteOn=g=>{const l=S.settings.goals.find(x=>x.id===g.id)||g;return!!(l.not
 function weekNotes(wk){const v=weekOf(wk).v;return Object.keys(v).filter(k=>k.endsWith('_n')&&String(v[k]).trim()).map(k=>{const id=k.slice(0,-2),g=cfgOf(wk).goals.find(x=>x.id===id)||S.settings.goals.find(x=>x.id===id);return{name:g?.name||'Removed goal',cat:g?.cat||'bonus',text:String(v[k]).trim()}})}
 const noteRow=(n,when)=>`<div class="row"><span class="dot" style="background:${CATS[n.cat].c[0]}"></span><span class="grow"><b style="font-weight:600">${esc(n.name)}</b>${when?`<span class="muted sm" style="display:block">${when}</span>`:''}<span class="sm" style="display:block;white-space:pre-wrap">${esc(n.text)}</span></span></div>`;
 function yearRundown(){const ws=yearWeeks().filter(w=>w<=curWk()),tot=new Map();
- for(const w of ws){const v=weekOf(w).v;for(const g of cfgOf(w).goals){if(!['count','min','nights','check','gmin'].includes(g.type))continue;const x=g.type==='gmin'?glassMin(w):g.type==='check'?(v[g.id]?1:0):+v[g.id]||0;if(!x)continue;const t=tot.get(g.id)||{g,n:0};t.g=g;t.n+=x;tot.set(g.id,t)}}
+ for(const w of ws){const v=weekOf(w).v;for(const g of cfgOf(w).goals){if(!['count','min','nights','check','gmin'].includes(g.type))continue;const x=g.type==='gmin'?glassMin(w):g.type==='check'?(v[g.id]?1:0):+v[g.id]||0;if(!x)continue;const t=tot.get(g.id)||{g,n:0};t.g=g;t.n+=x;tot.set(g.id,t)}
+  for(const g of cfgOf(w).goals){const y=g.pair&&+v[g.pair]||0;if(!y)continue;const t=tot.get(g.pair)||{g:{name:'Stretching',type:'count',unit:'sessions'},n:0};t.n+=y;tot.set(g.pair,t)}}
  const amt=({g,n})=>g.type==='min'||g.type==='gmin'?hrs(n):g.type==='check'?plural(n,'week'):g.type==='nights'?plural(n,'night'):`${n} ${g.unit||'times'}`;
  const ch=(S.chals||[]).filter(c=>c.month.slice(0,4)===yearOf()).map(c=>[c,ws.reduce((t,w)=>t+(weekOf(w).v['ch:'+c.id]||0),0)]).filter(x=>x[1]);
  const months=new Map();for(const w of[...ws].reverse())for(const n of weekNotes(w)){const m=w.slice(0,7);if(!months.has(m))months.set(m,[]);months.get(m).push(noteRow(n,'Week of '+fmt(w)))}
  const R=(l,v)=>`<div class="row"><span class="grow">${esc(l)}</span><b style="font-weight:600;text-align:right">${v}</b></div>`;
- let h=`<h2>Everything you did</h2><div class="card list">${tot.size?[...tot.values()].map(t=>R(t.g.name,amt(t))).join(''):'<div class="row muted">Nothing logged yet.</div>'}${ch.map(([c,n])=>R(`${c.name} (${monthName(c.month)})`,plural(n,'day'))).join('')}</div>`;
+ let h=`<h2>Everything you did</h2><div class="card list">${tot.size?[...tot.values()].map(t=>R(t.g.pair?'Strength':t.g.name,amt(t))).join(''):'<div class="row muted">Nothing logged yet.</div>'}${ch.map(([c,n])=>R(`${c.name} (${monthName(c.month)})`,plural(n,'day'))).join('')}</div>`;
  h+=`<h2>Your notes</h2>`+(months.size?[...months].map(([m,l])=>`<p class="muted sm" style="margin:0 4px 6px">${monthName(m)}</p><div class="card list">${l.join('')}</div>`).join(''):'<div class="card muted">Notes you add at check-in show up here.</div>');
  return h}
 function drawFlow(){
@@ -588,13 +597,14 @@ function drawFlow(){
    h+=`<h1>What did you work with?</h1><p class="muted">Not graded. It shows where your time goes.</p>${T('projects','Project')}${T('tools','Tool')}<p class="muted sm mt">Update stages and finish projects on the Epics screen.</p>`}
   else if(g.type==='gmin'&&!S.glass.current)h+=`<h1>${esc(g.q)}</h1><p class="muted">${x?`${x} minutes logged this week. `:''}You have no active piece. Start one to add time, or skip ahead.</p>${startForm()}`;
   else if(g.type==='spend')h+=`<h1>How much did you spend this week?</h1><p class="muted">${g.target?`Your limit is ${money(g.target)}. `:''}Leave out rent, bills and card payments.</p>${S.spendImp&&S.spendImp.through>=wk?`<p class="muted sm">Imported through ${fmt(S.spendImp.through)}.</p>`:''}${g.target?`<input class="big" data-i="val" inputmode="decimal" placeholder="$0" value="${x??''}" aria-label="Dollars spent">`:''}<button class="btn alt mt" data-a="moneyTargets">${g.target?'Change limit':'Set your weekly limit'}</button>${importBtn()}${spendPanel(wk,g.target)}<button class="link mt" data-a="payoff">See pay-down plan</button>`;
-  else{h+=`<h1>${esc(g.q||g.name)}</h1>`;const goal=g.type==='min'||g.type==='gmin'?`${g.target} minutes`:g.type==='nights'?`${g.target} of 7 nights`:g.type==='count'?`${g.target} ${g.unit||'times'}`:'';
+  else{h+=`<h1>${esc(g.q||g.name)}</h1>`;const goal=g.pair?`${g.target} total, at least ${g.min} strength`:g.type==='min'||g.type==='gmin'?`${g.target} minutes`:g.type==='nights'?`${g.target} of 7 nights`:g.type==='count'?`${g.target} ${g.unit||'times'}`:'';
    if(goal)h+=`<p class="muted">Goal: ${goal}${g.cat==='bonus'?'. Bonus only, never hurts your grade.':g.partial?'. You get partial credit.':''}</p>`;
    if(g.type==='check')h+=`<div class="yn"><button data-a="set" data-x="1" aria-pressed="${x===true}">Yes</button><button data-a="set" data-x="0" aria-pressed="${x===false}">No</button></div>`;
+   else if(g.pair)h+=[[gid,'Strength sessions',x],[g.pair,'Stretching sessions',w.v[g.pair]]].map(([k,t,val])=>`<p class="mt"><b>${t}</b></p><div class="pad">${[0,1,2,3,4,5,6,7].map(n=>`<button data-a="pairSet" data-x="${k}|${n}" aria-pressed="${val===n}">${n===7?'7+':n}</button>`).join('')}</div>`).join('');
    else if(g.type==='weight')h+=`<input class="big" data-i="val" inputmode="decimal" placeholder="lb" value="${x??''}" aria-label="Weight in pounds"><p class="muted center sm">Any weigh-in counts. Scored monthly on progress. Gaining counts against you unless you are at or under your goal.</p>`;
    else if(g.type==='min'||g.type==='gmin'||g.target>7)h+=`<input class="big" data-i="val" inputmode="numeric" placeholder="0" value="${x??''}" aria-label="${esc(g.name)}"><div class="pad q">${(g.type!=='count'?[10,15,30,60]:[1,2,5,10]).map(n=>`<button data-a="plus" data-x="${n}">+${n}</button>`).join('')}</div><button class="link" data-a="clear" style="align-self:center;margin-top:8px">Clear</button>`;
    else h+=(gid==='chess'&&w.v[gid]==null?`<div class="center sm"><p class="muted">chess.com saw ${rapidIn(wk)} rapid games this week${S.chess?.rapid?`. Rapid rating ${S.chess.rapid}`:''}. Tap a number to change it.</p><p class="muted">Last synced ${syncAgo()}</p><button class="btn alt" data-a="chessSync" style="width:auto;padding:8px 16px">Sync now</button></div>`:'')+`<div class="pad">${[0,1,2,3,4,5,6,7].map(n=>`<button data-a="set" data-x="${n}" aria-pressed="${x===n}">${n===7&&g.type==='count'?'7+':n}</button>`).join('')}</div>`;
-   if(['check','count','min','nights'].includes(g.type)&&noteOn(g))h+=`<label class="f">What did you do?<textarea data-i="note" placeholder="${gid==='move'?'An application, resume edit, class or message to someone':'Example: painted the hallway'}">${esc(w.v[gid+'_n'])}</textarea></label>`;
+   if(['check','count','min','nights'].includes(g.type)&&noteOn(g))h+=`<label class="f">What did you do?<textarea data-i="note" placeholder="${g.ph||'Example: painted the hallway'}">${esc(w.v[gid+'_n'])}</textarea></label>`;
    if(g.extra){const e=w.v[id+'_x'];h+=`<p class="mt"><b>${esc(g.extra)}?</b></p><div class="two mt"><button class="btn ${e===true?'':'alt'}" style="margin:0" data-a="extra" data-x="1" aria-pressed="${e===true}">Yes</button><button class="btn ${e===false?'':'alt'}" style="margin:0" data-a="extra" data-x="0" aria-pressed="${e===false}">No</button></div>`}}
   if(i===steps.length-2)next='See my grade'}
  $('#flow').innerHTML=`<div class="flow"><div class="ftop"><div class="bar"><i style="width:${i/(steps.length-1)*100}%;background:var(--accent)"></i></div><button class="x" data-a="closeFlow" aria-label="Save and close">Close</button></div>${hd}<div class="fmid">${h}</div><div class="fnav">${i?`<button class="btn alt" data-a="back">Back</button>`:''}<button class="btn" data-a="${id==='result'?'closeFlow':'next'}">${next}</button></div></div>`;fillPhotos()}
@@ -653,7 +663,7 @@ function vYearBase(){
  if(ph.length)h+=`<h2>Gallery</h2><div class="gallery">${ph.map(([i,k])=>`<button data-a="photo" data-x="${esc(i)}" data-k="${esc(k)}" aria-label="View photo"><img data-ph="${esc(i)}" alt=""></button>`).join('')}</div>`;
  return h+yearRundown()+completedCard(x=>x.end.slice(0,4)===yearOf())+`<h2>Charts</h2>${trends()}`}
 function vYear(){return vYearBase()}
-function focusSheet(){const w=weightsFor(curWk());sheet(head('Quarter focus')+`<p class="muted sm">Simple weights: higher counts more toward your grade. These apply from this week on. Weeks before keep their weights.</p><form data-f="focus"><div class="two">${CK.map(k=>fld(CATS[k].n,'w_'+k,w[k],NUM)).join('')}</div><p class="err" hidden></p><button class="btn mt">Save from this week</button></form>`)}
+function focusSheet(){const w=weightsFor(curWk());sheet(head('Quarter focus')+`<p class="muted sm">Simple weights: higher counts more toward your grade. These apply from this week on. Weeks before keep their weights.</p><form data-f="focus"><div class="two">${CK.map(k=>fld(CATS[k].n,'w_'+k,w[k]??S.settings.weights[k],NUM)).join('')}</div><p class="err" hidden></p><button class="btn mt">Save from this week</button></form>`)}
 function yearSheet(){const Y=S.settings.year,n=debtPerMonth();sheet(head('Year goals')+`<form data-f="year"><div class="two">${fld('Glass pieces','glass',Y.glass,NUM)}${fld('Motion pieces','motion',Y.motion,NUM)}</div>${fld('Card balance by December 31','card',Y.card,NUM)}<p class="muted sm mt">Use 0 to pay off all of it.${n?` That is about ${money(n)} a month from here, plus any interest.`:' Add your card balance in Starting numbers to see the monthly amount.'}</p><p class="muted sm mt">Hours and sessions come from your weekly targets. Weight, waist and chess goals are in Starting numbers. Set pieces to 0 to hide them.</p><button class="btn mt">Save</button><button type="button" class="btn alt" data-a="setup">Edit starting numbers</button></form>`)}
 
 /* ---------- Report Card ---------- */
@@ -773,7 +783,7 @@ function vSettings(){
  const st=S.settings;let h='<h1>Settings</h1>';
  for(const k of[...CK,'bonus'])h+=`<h2 style="display:flex;align-items:center;gap:8px"><i style="width:10px;height:10px;border-radius:50%;background:${CATS[k].c[0]};flex:none"></i>${CATS[k].n}</h2><div class="card list">${st.goals.filter(g=>g.cat===k).map(g=>`<div class="row"><button class="grow" data-a="editGoal" data-x="${g.id}" style="text-align:left;padding:4px 0">${esc(g.name)}<span class="muted sm" style="display:block">${tgt(g)}</span></button>${g.lock?'<span class="muted sm">Always on</span>':`<input type="checkbox" class="sw" data-c="goal" data-x="${g.id}" ${g.on?'checked':''} aria-label="${esc(g.name)}">`}</div>`).join('')}${k==='money'?`<button class="row" data-a="moneyTargets"><span class="grow">Monthly debt goal<span class="muted sm" style="display:block">${st.debtTarget?`Pay down ${money(st.debtTarget)} a month`:'Not set'}</span></span><span class="muted">›</span></button>`:''}</div>`;
  h+=`<button class="btn alt" data-a="addGoal">Add a goal</button>
- <h2>More</h2><div class="card list"><button class="row" data-a="focus"><span class="grow">Quarter focus<span class="muted sm" style="display:block">${CK.map(k=>CATS[k].n+' '+weightsFor(curWk())[k]).join(', ')}</span></span><span class="muted">›</span></button><button class="row" data-a="setup"><span class="grow">Starting numbers and goals</span><span class="muted">›</span></button><button class="row" data-a="chess"><span class="grow">Chess.com<span class="muted sm" style="display:block">${S.chess?.user?'@'+esc(S.chess.user)+(S.chess.rapid?`, rapid ${S.chess.rapid}`:''):'Not connected'}</span></span><span class="muted">›</span></button><button class="row" data-a="yearSheet"><span class="grow">Year goals</span><span class="muted">›</span></button><button class="row" data-a="grading"><span class="grow">Grading and dates</span><span class="muted">›</span></button></div>
+ <h2>More</h2><div class="card list"><button class="row" data-a="focus"><span class="grow">Quarter focus<span class="muted sm" style="display:block">${CK.map(k=>CATS[k].n+' '+(weightsFor(curWk())[k]??S.settings.weights[k])).join(', ')}</span></span><span class="muted">›</span></button><button class="row" data-a="setup"><span class="grow">Starting numbers and goals</span><span class="muted">›</span></button><button class="row" data-a="chess"><span class="grow">Chess.com<span class="muted sm" style="display:block">${S.chess?.user?'@'+esc(S.chess.user)+(S.chess.rapid?`, rapid ${S.chess.rapid}`:''):'Not connected'}</span></span><span class="muted">›</span></button><button class="row" data-a="yearSheet"><span class="grow">Year goals</span><span class="muted">›</span></button><button class="row" data-a="grading"><span class="grow">Grading and dates</span><span class="muted">›</span></button></div>
  <h2>Save to GitHub</h2><div class="card">${G?`<h3 style="overflow-wrap:anywhere">${esc(G.owner)}/${esc(G.repo)}</h3>${syncStatus()}<button class="btn mt" data-a="syncNow">Save now</button><button class="btn alt" data-a="archive">Restore from archive</button><button class="btn alt" data-a="github">Change key or repository</button><button class="btn bad" data-a="disconnect">Disconnect</button>`:`<p class="muted sm">Saves automatically to a private repository, so you can get everything back if this phone loses it.</p><button class="btn mt" data-a="github">Connect GitHub</button>`}</div>
  <h2>Backup file</h2><div class="card"><p class="muted sm">${G?'An extra copy you can keep in Files. Photos are not included.':'Your entries live only on this phone.'} ${S.lastBackup?'Last backup '+fmt(S.lastBackup)+'.':'No backup yet.'}</p><button class="btn mt" data-a="export">Export backup</button><button class="btn alt" data-a="import">Import backup</button></div>
  <h2>Start over</h2><div class="card"><p class="muted sm">Clears out your entries. You confirm on the next screen.</p><button class="btn bad mt" data-a="clearAll">Clear everything</button></div>`;
@@ -804,7 +814,7 @@ function sideSheet(){const wk=curWk(),m=wk.slice(0,7),need=sideNeed(),mo=potMont
  sheet(head('Side income')+`<p class="muted sm">Net means after taxes. Stock is kept separate and doesn't count toward the pot. Entries are for this week.</p><div class="card list"><div class="row"><span class="grow">This week</span><b style="font-weight:600">${money(potIn(wk))}</b></div><div class="row"><span class="grow">This month</span><b style="font-weight:600">${money(mo)}${need?' of '+money(need)+' needed':''}</b></div></div><form data-f="side" class="mt">${(S.side||[]).map(row).join('')}<h3 style="margin-top:14px">Add a source</h3><div class="card"><label class="f" style="margin:0">Name<input name="new_n" placeholder="Example: video edits for a local business"></label><div class="two"><label class="f">Type<select name="new_t">${selOpts(SIDE_TYPES,'freelance')}</select></label><label class="f">Status<select name="new_st">${selOpts(SIDE_STATUS,'idea')}</select></label></div><div class="two"><label class="f">Net this week<input name="new_a" inputmode="decimal"></label><label class="f">Hours<input name="new_h" inputmode="decimal"></label></div></div><p class="err" hidden></p><button class="btn mt">Save</button></form>`)}
 /* Recommended focus for the next week, from the week just finished. Simple rules, no guessing. */
 function focusItems(wk){
- const e=evalWeek(wk),out=[],order=['money','health','creative','career'];
+ const e=evalWeek(wk),out=[],order=['money','health','creative','career','home'];
  const misses=e.core.filter(g=>!g.met&&!g.skip).sort((a,b)=>order.indexOf(a.cat)-order.indexOf(b.cat));
  for(const g of misses.slice(0,4)){
   if(g.type==='ms'){out.push(`<b>${esc(g.name)}</b>: this step was due. Finish it next, or set the following step.`);continue}
@@ -878,7 +888,7 @@ function moneySheet(){const g=S.settings.goals.find(g=>g.id==='spend');const sg=
 function monthSheet(m){const M=S.months[m]||{},w=weeksInMonth(m).map(weekOf),miss=M.missed??w.filter(x=>x.v.ontime===false).length,nd=M.newDebt??w.some(x=>x.v.nodebt===false);
  sheet(head(monthName(m)+' check-in')+`<form data-f="month" data-x="${m}">${isQEnd(m)?fld('Waist (inches), quarterly','waist',M.waist,NUM):''}${fld('Apple Watch rings closed (days this month)','rings',M.rings,NUM)}${fld('Total card balance','card',M.card,NUM)}${fld('Missed payments','missed',miss,NUM)}<label class="row mt"><span class="grow">Any new card debt</span><input type="checkbox" class="sw" name="newDebt" ${nd?'checked':''}></label>${fld('Chess rating (rapid)','elo',M.elo??S.chess?.rapid,NUM)}<p class="muted sm mt">Leave anything blank. Weight is scored from this month's weigh-ins.</p><button class="btn mt">Save</button></form>`)}
 function setupSheet(){const b=S.body;sheet(head('Starting numbers')+`<p class="muted sm">These stay on your phone. Leave anything blank.</p><form data-f="setup"><div class="two">${fld('Weight now (lb)','weight',b.weight,NUM)}${fld('Goal weight','goalWeight',b.goalWeight,NUM)}${fld('Waist now (in)','waist',b.waist,NUM)}${fld('Goal waist','goalWaist',b.goalWaist,NUM)}${fld('Chess rating now','elo',b.elo,NUM)}${fld('Goal rating','goalElo',b.goalElo,NUM)}</div>${fld('Total card balance now','card',b.card,NUM)}<button class="btn mt">Save</button></form>`)}
-function gradingSheet(){const s=S.settings;sheet(head('Grading and dates')+`<form data-f="grading"><p class="muted sm">A is always 100%. Set the lowest score for each other grade.</p><div class="two" style="grid-template-columns:1fr 1fr 1fr">${fld('B','B',s.cut.B,NUM)}${fld('C','C',s.cut.C,NUM)}${fld('D','D',s.cut.D,NUM)}</div><p class="mt"><b>How much each category counts</b></p><div class="two">${CK.map(k=>fld(CATS[k].n,'w_'+k,s.weights[k],NUM)).join('')}</div>${fld('Bonus points per side quest','bonusPts',s.bonusPts,NUM)}${fld('First week starts','start',s.start,'type="date" required')}${fld('Job switch reminder','jobDate',s.jobDate,'type="date" required')}<p class="err" hidden></p><button class="btn mt">Save</button></form>`)}
+function gradingSheet(){const s=S.settings;sheet(head('Grading and dates')+`<form data-f="grading"><p class="muted sm">A is always 100%. Set the lowest score for each other grade.</p><div class="two" style="grid-template-columns:1fr 1fr 1fr">${fld('B','B',s.cut.B,NUM)}${fld('C','C',s.cut.C,NUM)}${fld('D','D',s.cut.D,NUM)}</div><p class="mt"><b>How much each category counts</b></p><div class="two">${CK.map(k=>fld(CATS[k].n,'w_'+k,s.weights[k],NUM)).join('')}</div>${fld('Bonus points per side quest (6 max a week)','bonusPts',s.bonusPts,NUM)}${fld('First week starts','start',s.start,'type="date" required')}${fld('Job switch reminder','jobDate',s.jobDate,'type="date" required')}<p class="err" hidden></p><button class="btn mt">Save</button></form>`)}
 
 /* ---------- Backup ---------- */
 async function exportData(){
@@ -922,6 +932,7 @@ chessSync:()=>chessSync().then(()=>{if($('#flow').open)drawFlow()}),retireProj(x
  delIdea(x){if(confirm('Remove this idea?')){S.glass.ideas=S.glass.ideas.filter(i=>i.id!==x);save();render()}},
  editGoal(x){x==='spend'?moneySheet():x==='chessElo'?chessSheet():goalSheet(x)},addGoal(){goalSheet('')},delGoal(x){if(confirm('Delete this goal? Finished weeks keep their grades.')){S.settings.goals=S.settings.goals.filter(g=>g.id!==x);refreshSnap();save();closeSheet();render()}},
  openEpics(){tab='glass';render();toTop()},editChal:chalSheet,
+ pairSet(x){const[k,n]=x.split('|');week(F.wk).v[k]=+n;save();drawFlow();render()},
  chalSet(x){const[c,n]=x.split('|');week(F.wk).v['ch:'+c]=+n;save();drawFlow();render()},
  delChal(x){if(!confirm('Delete this challenge? Grades for weeks already over stay the same.'))return;S.chals.find(c=>c.id===x).removed=today();save();closeSheet();render()},editEpic:epicSheet,editStep:stepSheet,
  tick(k){const{p,m}=findPlan(k),x=m||p,end=add(F.wk,6);if(x.done&&x.done<=end)x.done=null;else x.done=weekDate(F.wk);save();drawFlow();render()},
