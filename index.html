@@ -71,10 +71,13 @@ dialog{--bg:#fff;--card:#f1f1f5;--fill:#e4e4ea;--line:#d8d8e0;--edge:#b9b9c4}
 #sheet>.ftop{position:sticky;top:0;z-index:2;background:var(--bg);padding:14px 0 10px;margin-bottom:8px;border-bottom:1px solid var(--line)}
 #sheet>:first-child:not(.ftop){margin-top:20px}
 #flow{width:100%;height:calc(100dvh - env(safe-area-inset-top) - 12px);margin:auto auto 0}
-.flow{max-width:560px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding:14px 20px calc(env(safe-area-inset-bottom) + 16px)}
+#flow{overflow:hidden}
+.flow{max-width:560px;margin:0 auto;height:100%;display:flex;flex-direction:column;padding:14px 20px calc(env(safe-area-inset-bottom) + 16px)}
 .ftop{display:flex;align-items:center;gap:12px;margin-bottom:8px}.ftop .bar{flex:1;margin:0;height:6px}
 .x{height:44px;padding:0 16px;border-radius:22px;border:1.5px solid var(--edge,var(--line));background:var(--fill);font-size:15px;font-weight:600;flex:none}
-.fmid{flex:1;display:flex;flex-direction:column;justify-content:center;padding:16px 0}
+.fbody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;margin:0 -20px;padding:0 20px}
+.flow>.ftop,.flow>.chead{flex:none}
+.fmid{flex:none;margin:auto 0;display:flex;flex-direction:column;padding:16px 0}
 .fmid h1{font-size:28px;margin:4px 0 6px}
 /* Picked answers take the category's colour */
 .fmid[style]{--accent:var(--c0);--on:var(--t0)}
@@ -89,10 +92,11 @@ dialog{--bg:#fff;--card:#f1f1f5;--fill:#e4e4ea;--line:#d8d8e0;--edge:#b9b9c4}
 .chead b{position:relative;display:block;font-size:22px;line-height:1.15;letter-spacing:-.01em}.chead span{position:relative;display:block;font-size:14px;color:var(--muted)}
 /* Stained glass panes down the right side */
 .chead>.panes{position:absolute;right:0;top:0;height:100%;width:76px}.panes polygon{fill:var(--c);stroke:var(--bg);stroke-width:2.5;stroke-linejoin:round}
-.fnav{display:flex;gap:10px}.fnav .btn{margin:0}.fnav .alt{width:38%}
+.fnav{flex:none;display:flex;gap:10px;padding-top:10px;border-top:1px solid var(--line)}.fnav .btn:disabled{opacity:.35}.fnav .btn{margin:0}.fnav .alt{width:38%}
 .pad{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:22px}
 .pad button,.yn button{min-height:66px;border-radius:16px;background:var(--card);font-size:24px;font-weight:600}
 .pad.q button{min-height:52px;font-size:17px}
+.hq{border-bottom:1px solid var(--line);padding:4px 0 16px;margin-bottom:12px}.hq:last-child{border:0;margin:0}.hq>p{margin:0 0 10px;font-size:19px}.hq .two button{min-height:52px;border-radius:14px;background:var(--card);font-size:17px;font-weight:600}.hq button[aria-pressed=true]{background:var(--accent)!important;color:var(--on)}.hq textarea{min-height:56px}
 .yn{display:grid;gap:10px;margin-top:22px}.yn button{font-size:18px}
 .pad button[aria-pressed=true],.yn button[aria-pressed=true]{background:var(--accent);color:var(--on)}
 .big{width:100%;font-size:52px;font-weight:700;text-align:center;border:0;background:none;letter-spacing:-.03em;margin-top:16px;padding:4px}
@@ -552,8 +556,9 @@ function vWeek(){
  return h}
 
 /* ---------- Check-in flow ---------- */
-function openFlow(wk,gid){if(S.chess?.user&&(!S.chess.at||Date.now()-S.chess.at>6*36e5))chessSync().then(()=>{if($('#flow').open)drawFlow()});const c=cfgOf(wk);F={wk,steps:[...c.goals.filter(g=>g.type!=='rating').flatMap(g=>g.page2?[g.id,g.id+'#2']:[g.id]),...(chalItems(wk).length?['challenges']:[]),...(epicItems(wk).some(i=>i.x)?['epics']:[]),'result'],i:0};
- if(gid)F.i=Math.max(0,F.steps.indexOf(gid));drawFlow();if(!$('#flow').open)$('#flow').showModal()}
+const isHome=g=>g.cat==='home'&&g.type==='check';
+function openFlow(wk,gid){if(S.chess?.user&&(!S.chess.at||Date.now()-S.chess.at>6*36e5))chessSync().then(()=>{if($('#flow').open)drawFlow()});const c=cfgOf(wk);F={wk,steps:[...new Set(c.goals.filter(g=>g.type!=='rating').flatMap(g=>isHome(g)?['home']:g.page2?[g.id,g.id+'#2']:[g.id])),...(chalItems(wk).length?['challenges']:[]),...(epicItems(wk).some(i=>i.x)?['epics']:[]),'result'],i:0};
+ if(gid){const g=c.goals.find(g=>g.id===gid);F.i=Math.max(0,F.steps.indexOf(g&&isHome(g)?'home':gid))}$('#flow').innerHTML='';drawFlow();if(!$('#flow').open)$('#flow').showModal()}
 const minutesOf=id=>id==='glass'?glassMin(F.wk):weekOf(F.wk).v[id]||0;
 function go(n){do F.i=Math.max(0,Math.min(F.steps.length-1,F.i+n));while(F.steps[F.i].endsWith('#2')&&!minutesOf(F.steps[F.i].slice(0,-2)));if(F.steps[F.i]==='result')finish();drawFlow();$('#flow').scrollTop=0}
 function finish(){const w=week(F.wk);w.done=true;if(!w.snap||F.wk===curWk())w.snap=liveCfg(F.wk);save()}
@@ -583,13 +588,15 @@ function yearRundown(){const ws=yearWeeks().filter(w=>w<=curWk()),tot=new Map();
  let h=`<h2>Everything you did</h2><div class="card list">${tot.size?[...tot.values()].map(t=>R(t.g.pair?'Strength':t.g.name,amt(t))).join(''):'<div class="row muted">Nothing logged yet.</div>'}${ch.map(([c,n])=>R(`${c.name} (${monthName(c.month)})`,plural(n,'day'))).join('')}</div>`;
  h+=`<h2>Your notes</h2>`+(months.size?[...months].map(([m,l])=>`<p class="muted sm" style="margin:0 4px 6px">${monthName(m)}</p><div class="card list">${l.join('')}</div>`).join(''):'<div class="card muted">Notes you add at check-in show up here.</div>');
  return h}
-function tint(id,wk){const g=cfgOf(wk).goals.find(g=>g.id===id.replace('#2','')),k=id==='challenges'?'bonus':g?.cat;if(!k||!CATS[k])return'';
+function tint(id,wk){const g=cfgOf(wk).goals.find(g=>g.id===id.replace('#2','')),k=id==='challenges'?'bonus':id==='home'?'home':g?.cat;if(!k||!CATS[k])return'';
  const[c0,c1]=CATS[k].c;return` style="--c0:${c0};--c1:${c1};--t0:${k==='creative'?'#15120a':'#fff'}"`}
 function drawFlow(){
- const{wk,steps,i}=F,id=steps[i],w=weekOf(wk);let h='',hd='',next='Next';
+ const{wk,steps,i}=F,id=steps[i],w=weekOf(wk),was=$('#flow .fbody'),keep=was&&was.dataset.s===id?was.scrollTop:0;let h='',hd='',next='Next';
  const top=(icon,t,sub,c)=>`<div class="chead"${c?` style="--c:${c}"`:''}><i aria-hidden="true"><svg viewBox="0 0 24 24">${HICONS[icon]}</svg></i><div class="grow"><b>${t}</b>${sub?`<span>${sub}</span>`:''}</div>${PANES}</div>`;
  if(id==='challenges'){hd=top('chal','Monthly challenge',[...new Set(chalItems(wk).map(c=>monthName(c.month)))].join(' and '),CATS.bonus.c[0]);h=`<h1>How many days did you keep it?</h1><p class="muted">Bonus only, never hurts your grade.</p>${chalItems(wk).map(c=>{const n=chalDays(c,wk),x=w.v['ch:'+c.id];return`<p class="mt"><b>${esc(c.name)}</b><span class="muted sm" style="display:block">${chalArea(c)}, ends ${fmt(chalEnd(c))}</span></p><div class="pad">${Array.from({length:n+1},(_,i)=>`<button data-a="chalSet" data-x="${c.id}|${i}" aria-pressed="${x===i}">${i}</button>`).join('')}</div>`}).join('')}`;if(i===steps.length-2)next='See my grade'}
  else if(id==='epics'){const l=epicItems(wk).filter(i=>i.x);hd=top('epics','Epics','Steps due this week');h=`<h1>Did you finish these?</h1><p class="muted">These steps were due this week. Tap the ones you completed.</p><div class="card list mt">${l.map(i=>{const met=!!i.done&&i.done<=add(wk,6);return`<button class="row" data-a="tick" data-x="${i.key}" aria-pressed="${met}" style="width:100%;text-align:left"><span class="dot" style="background:${CATS[i.cat].c[0]}"></span><span class="grow"><b style="font-weight:600">${esc(i.name)}</b><span class="muted sm" style="display:block">${esc(i.epic)}</span></span><span style="font-weight:700;color:${met?'#1f9d6b':'var(--muted)'}">${met?'✓ Done':'Not yet'}</span></button>`}).join('')}</div>`;if(i===steps.length-2)next='See my grade'}
+ else if(id==='home'){hd=top('home',CATS.home.n,'',CATS.home.c[0]);
+  h=cfgOf(wk).goals.filter(isHome).map(g=>{const x=w.v[g.id];return`<div class="hq"><p><b>${esc(g.q||g.name)}</b></p><div class="two"><button data-a="homeSet" data-x="${g.id}|1" aria-pressed="${x===true}">Yes</button><button data-a="homeSet" data-x="${g.id}|0" aria-pressed="${x===false}">No</button></div>${noteOn(g)?`<label class="f">What did you do?<textarea data-i="note" data-k="${g.id}" placeholder="${g.ph||'Example: painted the hallway'}">${esc(w.v[g.id+'_n'])}</textarea></label>`:''}</div>`}).join('');if(i===steps.length-2)next='See my grade'}
  else if(id==='result'){const e=evalWeek(wk),miss=e.core.filter(g=>!g.met),m=today().slice(0,7);
   if(e.excused)h=`<div class="center">${windowSVG(e)}<h1>Take care of yourself</h1><p class="muted">This week is left out of your averages.</p></div>`;
   else h=`<div class="center">${windowSVG(e,true)}<h1>${e.L==='R'?'Restart':'Grade '+e.L}, ${pc(e.pct)}</h1><p class="muted">${MSG[e.L]}</p></div><div class="card list mt">${CK.filter(k=>e.cats[k]!=null).map(k=>`<div class="row"><span class="dot" style="background:${CATS[k].c[0]}"></span><span class="grow">${CATS[k].n}</span><span class="muted sm">${pc(e.cats[k])}</span>${badge(letter(e.cats[k],e.cut))}</div>`).join('')}${e.bonus?`<div class="row"><span class="grow">Bonus</span><b>+${e.bonus}</b></div>`:''}</div>${miss.length?`<p class="muted sm">Short of target: ${miss.map(g=>esc(g.name)+(g.partial&&g.p>0?` (${pc(g.p*100)})`:'')).join(', ')}. Everything starts fresh next week.</p>`:''}`;
@@ -611,7 +618,7 @@ function drawFlow(){
    if(['check','count','min','nights'].includes(g.type)&&noteOn(g))h+=`<label class="f">What did you do?<textarea data-i="note" placeholder="${g.ph||'Example: painted the hallway'}">${esc(w.v[gid+'_n'])}</textarea></label>`;
    if(g.extra){const e=w.v[id+'_x'];h+=`<p class="mt"><b>${esc(g.extra)}?</b></p><div class="two mt"><button class="btn ${e===true?'':'alt'}" style="margin:0" data-a="extra" data-x="1" aria-pressed="${e===true}">Yes</button><button class="btn ${e===false?'':'alt'}" style="margin:0" data-a="extra" data-x="0" aria-pressed="${e===false}">No</button></div>`}}
   if(i===steps.length-2)next='See my grade'}
- $('#flow').innerHTML=`<div class="flow"><div class="ftop"><div class="bar"><i style="width:${i/(steps.length-1)*100}%;background:var(--accent)"></i></div><button class="x" data-a="closeFlow" aria-label="Save and close">Close</button></div>${hd}<div class="fmid"${tint(id,wk)}>${h}</div><div class="fnav">${i?`<button class="btn alt" data-a="back">Back</button>`:''}<button class="btn" data-a="${id==='result'?'closeFlow':'next'}">${next}</button></div></div>`;fillPhotos()}
+ $('#flow').innerHTML=`<div class="flow"><div class="ftop"><div class="bar"><i style="width:${i/(steps.length-1)*100}%;background:var(--accent)"></i></div><button class="x" data-a="closeFlow" aria-label="Save and close">Close</button></div>${hd}<div class="fbody" data-s="${id}"><div class="fmid"${tint(id,wk)}>${h}</div></div><div class="fnav"><button class="btn alt" data-a="back" ${i?'':'disabled'}>Back</button><button class="btn" data-a="${id==='result'?'closeFlow':'next'}">${next}</button></div></div>`;$('#flow .fbody').scrollTop=keep;fillPhotos()}
 function setVal(v){const id=F.steps[F.i],w=week(F.wk);if(cfgOf(F.wk).goals.find(g=>g.id===id)?.type==='gmin')return setGlass(F.wk,v);if(v==null)delete w.v[id];else w.v[id]=v;save()}
 
 /* ---------- Charts ---------- */
@@ -936,6 +943,7 @@ chessSync:()=>chessSync().then(()=>{if($('#flow').open)drawFlow()}),retireProj(x
  delIdea(x){if(confirm('Remove this idea?')){S.glass.ideas=S.glass.ideas.filter(i=>i.id!==x);save();render()}},
  editGoal(x){x==='spend'?moneySheet():x==='chessElo'?chessSheet():goalSheet(x)},addGoal(){goalSheet('')},delGoal(x){if(confirm('Delete this goal? Finished weeks keep their grades.')){S.settings.goals=S.settings.goals.filter(g=>g.id!==x);refreshSnap();save();closeSheet();render()}},
  openEpics(){tab='glass';render();toTop()},editChal:chalSheet,
+ homeSet(x){const[k,n]=x.split('|');week(F.wk).v[k]=n==='1';save();drawFlow();render()},
  pairSet(x){const[k,n]=x.split('|');week(F.wk).v[k]=+n;save();drawFlow();render()},
  chalSet(x){const[c,n]=x.split('|');week(F.wk).v['ch:'+c]=+n;save();drawFlow();render()},
  delChal(x){if(!confirm('Delete this challenge? Grades for weeks already over stay the same.'))return;S.chals.find(c=>c.id===x).removed=today();save();closeSheet();render()},editEpic:epicSheet,editStep:stepSheet,
@@ -947,7 +955,7 @@ chessSync:()=>chessSync().then(()=>{if($('#flow').open)drawFlow()}),retireProj(x
  export:exportData,import(){$('#file').click()},
  clearAll:clearSheet,archive:archiveSheet,restore};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.x,b)});
-document.addEventListener('input',e=>{const di=e.target.dataset;if(di.i==='pay'){$('#payout').innerHTML=payResult(num($('#px').value),num($('#pc').value),$('#pd').value);return}if(di.i==='gd'){setGlassDetail(F.wk,di.k,e.target.value);$('#gscore').textContent=pc(evalGoal(cfgOf(F.wk).goals.find(g=>g.id==='glass'),F.wk).p*100)+' so far'}if(di.i==='note'){week(F.wk).v[F.steps[F.i]+'_n']=e.target.value;save()}
+document.addEventListener('input',e=>{const di=e.target.dataset;if(di.i==='pay'){$('#payout').innerHTML=payResult(num($('#px').value),num($('#pc').value),$('#pd').value);return}if(di.i==='gd'){setGlassDetail(F.wk,di.k,e.target.value);$('#gscore').textContent=pc(evalGoal(cfgOf(F.wk).goals.find(g=>g.id==='glass'),F.wk).p*100)+' so far'}if(di.i==='note'){week(F.wk).v[(di.k||F.steps[F.i])+'_n']=e.target.value;save()}
  if(e.target.dataset.i==='val'){const n=num(e.target.value);setVal(n===0&&evalGoal(cfgOf(F.wk).goals.find(g=>g.id===F.steps[F.i]),F.wk).type==='weight'?null:n)}});
 document.addEventListener('change',e=>{const t=e.target,x=t.dataset.x;if(t.dataset.c==='csv'){importExport(t.files[0]);t.value='';return}
  if(t.dataset.c==='epcat'){const l=$('#eptype');if(l)l.hidden=t.value!=='creative'}
