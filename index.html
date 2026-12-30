@@ -103,6 +103,8 @@ dialog{--bg:#fff;--card:#f1f1f5;--fill:#e4e4ea;--line:#d8d8e0;--edge:#b9b9c4}
 .rr{padding:6px 0}.rr p{display:flex;justify-content:space-between;gap:10px;margin:0 0 6px}.rb{height:12px;border-radius:6px;overflow:hidden}.rb i{display:block;height:100%;border-radius:6px;animation:grow .6s ease-out}
 @keyframes grow{from{width:0}}@media (prefers-reduced-motion:reduce){.rb i{animation:none}}
 .lr{padding:12px 0;border-bottom:1px solid var(--line)}.lr p{margin:0;display:flex;align-items:center;gap:8px}.lr p em{margin-left:auto;font-style:normal;font-size:13px;font-weight:700;color:#1f9d6b}.lr .lb{display:flex;gap:8px;margin-top:8px}.lr .lb button{flex:1;min-height:46px;border-radius:13px;background:var(--fill);font-weight:700;font-size:16px}.lr .lb .undo{flex:none;width:68px;background:none;font-size:14px;font-weight:600;color:var(--muted)}.lr .lb .undo:disabled{opacity:.3}.lr .lb button[aria-pressed=true]{background:var(--c);color:#fff}.lr textarea{display:block;width:100%;margin-top:8px;min-height:52px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);font:inherit;font-size:16px}
+.pick{display:flex;gap:6px;margin:8px 0}.pick button{flex:1;min-height:44px;border-radius:12px;background:var(--fill);font-weight:700;font-size:16px}.pick button[aria-pressed=true]{background:var(--accent);color:var(--on)}.lr .pick button[aria-pressed=true]{background:var(--c);color:#fff}
+.dow{display:grid;grid-template-columns:36px 1fr 30px 44px;gap:8px 10px;align-items:center}.dbar{height:10px;border-radius:5px;background:var(--fill);overflow:hidden}.dbar i{display:block;height:100%}
 .yn{display:grid;gap:10px;margin-top:22px}.yn button{font-size:18px}
 .pad button[aria-pressed=true],.yn button[aria-pressed=true]{background:var(--accent);color:var(--on)}
 .big{width:100%;font-size:52px;font-weight:700;text-align:center;border:0;background:none;letter-spacing:-.03em;margin-top:16px;padding:4px}
@@ -174,7 +176,7 @@ const defaults=()=>({v:1,rules:4,focus:[],budget:{inc:[],bills:[],cards:[]},spen
    {id:'cardio',cat:'health',name:'Cardio',q:'How many cardio minutes?',type:'min',target:150,on:true,lock:true},
    {id:'strength',cat:'health',name:'Strength and stretching',q:'Strength and stretching this week',type:'count',unit:'sessions',target:4,pair:'stretch',min:2,on:true,lock:true},
    {id:'weight',cat:'health',name:'Weigh-in',q:'What did the scale say?',type:'weight',on:true},
-   {id:'drinks',cat:'health',name:'Drinks in check',q:'How many nights were drinks in check?',type:'nights',target:5,on:true},
+   {id:'drinks',cat:'health',name:'Drinks',q:'Drinks and mood',type:'units',target:5,on:true},
    {id:'spend',cat:'money',name:'Weekly spending',type:'spend',wt:2,target:null,on:true},
    {id:'nodebt',cat:'money',name:'No new card debt',q:'Did you avoid new card debt?',type:'check',on:true,lock:true},
    {id:'motion',cat:'creative',name:'Digital design',q:'How many minutes of digital design?',type:'min',target:60,later:120,laterFrom:'2027-05-01',partial:true,page2:'motion',on:true,lock:true},
@@ -188,7 +190,7 @@ const defaults=()=>({v:1,rules:4,focus:[],budget:{inc:[],bills:[],cards:[]},spen
    {id:'chessElo',cat:'bonus',name:'Rapid rating up',type:'rating',on:true},
    {id:'vegan',cat:'bonus',name:'Vegan meals',q:'How many vegan meals?',type:'count',unit:'meals',target:5,on:true}]},
  body:{},weeks:{},months:{},glass:{current:null,past:[],ideas:[]},
- milestones:[],epics:{},plans:[],planLog:[],chals:[],parks:{design:[],other:[]},
+ milestones:[],epics:{},plans:[],planLog:[],chals:[],dlog:{},parks:{design:[],other:[]},
  setup:false,lastBackup:null,installHint:true});
 const KEY='scorecard2027';
 /* Older saves graded glass by sessions and had different money and career goals. */
@@ -217,7 +219,7 @@ function upgradePlans(s){const builtin=['m1','m2','m3','mg'],texts=['Two motion 
  s.milestones=[];s.epics={};
  if(s.settings.goals.length&&!s.settings.goals.some(g=>g.id==='chessElo')){const i=s.settings.goals.findIndex(g=>g.id==='chess');s.settings.goals.splice(i<0?s.settings.goals.length:i+1,0,{id:'chessElo',cat:'bonus',name:'Rapid rating up',type:'rating',on:true})}
  return s}
-function hydrate(o){o=migrate(o);const d=defaults(),s={...d,...o};s.tags={...d.tags,...o.tags};s.settings={...d.settings,...o.settings};s.settings.cut={...d.settings.cut,...s.settings.cut};s.settings.year={...d.settings.year,...s.settings.year};s.settings.weights={...d.settings.weights,...s.settings.weights};s.settings.goals=(s.settings.goals||[]).map(g=>g.id==='motion'&&/motion graphics/i.test(g.q||'')?{...g,q:'How many minutes of digital design?',name:g.name==='Motion graphics'?'Digital design':g.name}:g);s.settings.goals=s.settings.goals.map(g=>g.id==='school'?{id:'school',cat:'career',name:'School work',q:"Did you finish this week's school work?",type:'check',end:g.end,on:g.on}:g);s.settings.goals=s.settings.goals.filter(g=>g.id!=='move');if(!s.settings.goals.some(g=>g.id==='outreach')){const i=s.settings.goals.findIndex(g=>g.id==='school');s.settings.goals.splice(i+1,0,{id:'outreach',cat:'career',name:'Applications and outreach',q:'How many applications or recruiter reach-outs?',type:'count',unit:'sent',target:3,on:true})}s.glass={...d.glass,...o.glass};for(const p of[s.glass.current,...s.glass.past])for(const x of p?.sessions||[])x.id??=uid();return upgradePlans(s)}
+function hydrate(o){o=migrate(o);const d=defaults(),s={...d,...o};s.tags={...d.tags,...o.tags};s.settings={...d.settings,...o.settings};s.settings.cut={...d.settings.cut,...s.settings.cut};s.settings.year={...d.settings.year,...s.settings.year};s.settings.weights={...d.settings.weights,...s.settings.weights};s.settings.goals=(s.settings.goals||[]).map(g=>g.id==='motion'&&/motion graphics/i.test(g.q||'')?{...g,q:'How many minutes of digital design?',name:g.name==='Motion graphics'?'Digital design':g.name}:g);s.settings.goals=s.settings.goals.map(g=>g.id==='drinks'&&g.type==='nights'?{...g,name:'Drinks',q:'Drinks and mood',type:'units',target:5}:g);s.settings.goals=s.settings.goals.map(g=>g.id==='school'?{id:'school',cat:'career',name:'School work',q:"Did you finish this week's school work?",type:'check',end:g.end,on:g.on}:g);s.settings.goals=s.settings.goals.filter(g=>g.id!=='move');if(!s.settings.goals.some(g=>g.id==='outreach')){const i=s.settings.goals.findIndex(g=>g.id==='school');s.settings.goals.splice(i+1,0,{id:'outreach',cat:'career',name:'Applications and outreach',q:'How many applications or recruiter reach-outs?',type:'count',unit:'sent',target:3,on:true})}s.glass={...d.glass,...o.glass};for(const p of[s.glass.current,...s.glass.past])for(const x of p?.sessions||[])x.id??=uid();return upgradePlans(s)}
 let loadError=false;
 let S=(()=>{let raw=null;try{raw=localStorage.getItem(KEY);return raw?hydrate(JSON.parse(raw)):defaults()}catch(e){loadError=true;try{if(raw)localStorage.setItem(KEY+'-damaged',raw)}catch(_){}return defaults()}})();
 function save(){S.updated=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));loadError=false;markDirty();return true}catch(e){toast('Could not save on this device. Export a backup in Settings.');return false}}
@@ -229,7 +231,7 @@ let G=(()=>{try{return JSON.parse(localStorage.getItem(GKEY))}catch(e){return nu
 const saveG=()=>{try{G?localStorage.setItem(GKEY,JSON.stringify(G)):localStorage.removeItem(GKEY)}catch(e){}};
 const isObj=o=>o&&typeof o==='object'&&!Array.isArray(o);
 const validData=o=>isObj(o)&&o.v===1&&isObj(o.weeks)&&isObj(o.months)&&isObj(o.settings)&&Array.isArray(o.settings.goals)&&Array.isArray(o.milestones)&&Array.isArray(o.glass?.past)&&Array.isArray(o.glass?.ideas);
-const hasData=o=>!!(o.setup||Object.keys(o.weeks).length||Object.keys(o.months).length||o.glass.current||o.glass.past.length||o.glass.ideas.length||o.finished?.length||o.plans?.length||o.chals?.length||Object.values(o.parks||{}).some(l=>l.length));
+const hasData=o=>!!(o.setup||Object.keys(o.weeks).length||Object.keys(o.months).length||o.glass.current||o.glass.past.length||o.glass.ideas.length||Object.keys(o.dlog||{}).length||o.finished?.length||o.plans?.length||o.chals?.length||Object.values(o.parks||{}).some(l=>l.length));
 const doneCount=o=>Object.values(o.weeks).filter(w=>w.done).length;
 const b64=b=>{let x='';for(let i=0;i<b.length;i+=8192)x+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(x)},enc=t=>b64(new TextEncoder().encode(t));
 const dec=t=>new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g,'')),c=>c.charCodeAt(0)));
@@ -384,6 +386,12 @@ function linkPlans(){let changed=false;
  if(changed)save()}
 /* Rapid rating after the last rated rapid game on or before a date. */
 const ratingAt=d=>(S.chess?.games||[]).filter(g=>g.tc==='rapid'&&g.rt&&g.d<=d).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0).at(-1)?.rt??null;
+/* Drinks and mood are kept by date in S.dlog. Days before the first week count toward it, like other logs. */
+const weekDays=wk=>Object.keys(S.dlog).filter(d=>{const m=monday(d);return(m<firstWk()?firstWk():m)===wk}).sort();
+const drinkDays=wk=>weekDays(wk).filter(d=>S.dlog[d].drinks!=null);
+function setDay(d,k,n){const o=(S.dlog[d]??={});if(o[k]===n)delete o[k];else o[k]=n;if(!Object.keys(o).length)delete S.dlog[d];save()}
+const drinkBtns=d=>`<div class="pick">${[0,1,2,3,4,5].map(n=>`<button data-a="dayDrink" data-x="${d}|${n}" aria-pressed="${S.dlog[d]?.drinks===n}">${n===0?'No':n===5?'5+':n}</button>`).join('')}</div>`;
+const moodBtns=d=>`<div class="pick">${[1,2,3,4,5].map(n=>`<button data-a="dayMood" data-x="${d}|${n}" aria-pressed="${S.dlog[d]?.mood===n}">${n}</button>`).join('')}</div>`;
 function evalGoal(g,wk){
  const v=weekOf(wk).v,x=v[g.id];let p=0,label='',bar=null,skip=false;
  if(g.type==='check'){p=x?1:0;label=x===undefined?'Not logged':x?'Yes':'No'}
@@ -393,12 +401,13 @@ function evalGoal(g,wk){
  else if(g.type==='gmin'){const n=glassMin(wk),d=glassDet(wk),w=(g.dw??20)/100;p=n>0?(1-w)*Math.min(n/g.target,1)+w*d/3:0;bar=p;label=`${n} of ${g.target} min`+(n&&w?`, details ${d} of 3`:'');if(retiredIn(wk)){p=bar=0;label='Piece retired this week'}}
  else if(g.type==='spend'){skip=!g.target;p=!skip&&x!=null&&x<=g.target?1:0;bar=skip||x==null?0:Math.min(x/g.target,1);label=skip?'Set a weekly limit to grade this':x==null?`Not logged, limit ${money(g.target)}`:`${money(x)} of ${money(g.target)}${x>g.target?', over':''}`}
  else if(g.type==='glass'){const n=sessionsIn(wk).filter(s=>s.min>=(g.minLen||0)).length;p=n/g.target;label=`${n} of ${g.target} sessions`;if(retiredIn(wk)){p=0;label='Piece retired this week'}}
+ else if(g.type==='units'){const l=drinkDays(wk),t=l.reduce((a,d)=>a+S.dlog[d].drinks,0);p=!l.length?0:t<=g.target?1:Math.max(0,1-(t-g.target)/g.target);bar=l.length?Math.min(t/g.target,1):0;label=l.length?`${t} of ${g.target} drink limit${t>g.target?', over':''}, ${l.length} of 7 days logged`:`Not logged, limit ${g.target}`}
  else{const n=(g.id==='chess'&&x==null?rapidIn(wk):x)||0;p=n/g.target;label=g.type==='min'?`${n} of ${g.target} min`:g.type==='nights'?`${n} of ${g.target} nights`:`${n} of ${g.target} ${g.unit||'times'}`;
   if(g.extra){const e=v[g.id+'_x'];p=(Math.min(p,1)+(e?1:0))/2;label+=e?', nothing overdue':e===false?', something overdue':''}}
  if(g.pair){const a=+x||0,b=+v[g.pair]||0,use=a+Math.min(b,g.target-g.min);p=use/g.target;label=`${a} strength, ${b} stretch, ${Math.min(use,g.target)} of ${g.target} counted`}
  if(g.id==='motion'&&retiredProjIn(wk)){p=0;label='Project retired this week'}
  p=Math.min(p,1);
- const met=p>=1-1e-9,partial=g.partial||(g.cat!=='bonus'&&['count','min','nights'].includes(g.type)),logged=g.pair?x!=null||v[g.pair]!=null:g.type==='rating'?p>0:g.type==='glass'||g.type==='gmin'?p>0||retiredIn(wk):x!==undefined&&x!==null;
+ const met=p>=1-1e-9,partial=g.partial||(g.cat!=='bonus'&&['count','min','nights','units'].includes(g.type)),logged=g.type==='units'?drinkDays(wk).length>0:g.pair?x!=null||v[g.pair]!=null:g.type==='rating'?p>0:g.type==='glass'||g.type==='gmin'?p>0||retiredIn(wk):x!==undefined&&x!==null;
  return{...g,partial,p,met,score:partial?p:met?1:0,bar:bar??p,label,logged,skip}}
 const letter=(p,cut)=>p==null?'X':p>=100-1e-6?'A':p>=cut.B-1e-6?'B':p>=cut.C-1e-6?'C':p>=cut.D-1e-6?'D':'R';
 function evalWeek(wk){
@@ -558,7 +567,7 @@ function freeIdeas(){const wk=curWk(),w=weekOf(wk),c=cfgOf(wk),v=w.v,now=today()
  const count=k=>c.goals.filter(g=>g.cat===k&&!['weight','spend','rating'].includes(g.type)&&g.id!=='nodebt').length||1;
  /* share = how much of the grade this item can still win back */
  const push=(g,name,time,why,log,share)=>todo.push({name,time,why,log,cat:g.cat,score:W(g.cat)/count(g.cat)*(.5+.5*share)});
- for(const g of c.goals){if(['weight','spend','rating','nights'].includes(g.type)||g.id==='nodebt')continue;
+ for(const g of c.goals){if(['weight','spend','rating','nights','units'].includes(g.type)||g.id==='nodebt')continue;
   if(g.cat==='bonus'){continue}
   if(g.pair){const a=Math.max(0,Math.ceil(g.target/2)-(+v[g.id]||0)),b=Math.max(0,Math.ceil(g.target/2)-(+v[g.pair]||0));if(a||b)push(g,a&&b?'Strength and stretching':a?'Strength session':'Stretching session',a&&b?45:a?30:15,`${(+v[g.id]||0)+(+v[g.pair]||0)} of ${g.target} this week`,g.id,.5)}
   else if(g.type==='check'){if(!v[g.id])push(g,g.name,60,'Not done this week',g.id,1)}
@@ -621,7 +630,7 @@ const taps=(wk,k)=>weekOf(wk).days?.[logDate()]?.[k]||[];
 const sumOf=l=>l.reduce((a,b)=>a+b,0);
 function logItems(wk){const c=cfgOf(wk),out=[];
  for(const g of c.goals){
-  if(['weight','spend','rating'].includes(g.type)||g.id==='nodebt'||(g.id==='chess'&&S.chess?.user))continue;
+  if(['weight','spend','rating','units'].includes(g.type)||g.id==='nodebt'||(g.id==='chess'&&S.chess?.user))continue;
   if(g.pair){out.push({k:g.id,g,name:'Strength',steps:[1]},{k:g.pair,g,name:'Stretching',steps:[1]});continue}
   const t=g.type==='check'?'check':g.type==='nights'?'night':g.type==='gmin'?'glass':g.type==='min'||g.target>20?'min':'count';
   out.push({k:g.id,g,name:g.name,t,steps:t==='min'||t==='glass'?[15,30,60]:[1]})}
@@ -653,9 +662,12 @@ function logSheet(){const d=$('#sheet'),keep=d.open&&d.querySelector('.lr')?d.sc
  const canY=monday(add(today(),-1))>=firstWk()||today()<firstWk();
  sheet(head('Log '+(logBack?'yesterday':'today'))+(canY?`<div class="seg"><button data-a="logDay" data-x="0" aria-pressed="${!logBack}">Today</button><button data-a="logDay" data-x="1" aria-pressed="${!!logBack}">Yesterday</button></div>`:'')+
   `<p class="muted sm">${today()<firstWk()?`Your first week starts ${fmt(firstWk())}. Anything you log now counts toward it, so undo test taps.`:`${fmt(logDate(),{weekday:'long',month:'short',day:'numeric'})}. ${left?plural(left,'day')+' left after this one.':'Last day of the week.'}`} Saves as you tap.</p>`+
-  logItems(wk).map(i=>logRow(i,wk)).join(''));d.scrollTop=keep;resheet=logSheet}
+  dayRows(wk)+logItems(wk).map(i=>logRow(i,wk)).join(''));d.scrollTop=keep;resheet=logSheet}
+function dayRows(wk){const d=logDate(),g=cfgOf(wk).goals.find(g=>g.type==='units'),row=(c,t,sub,b)=>`<div class="lr" style="--c:${c}"><p><span class="dot" style="background:${c}"></span><b>${t}</b></p><p class="muted sm">${sub}</p>${b}</div>`;
+ return row('#8052c4',`Mood ${logBack?'yesterday':'today'}`,'1 is low, 5 is best. Not graded.',moodBtns(d))+(g?row(CATS.health.c[0],`Drinks ${logBack?'yesterday':'today'}`,evalGoal(g,wk).label,drinkBtns(d)):'')}
 
 /* ---------- Check-in flow ---------- */
+const g1label=(g,wk)=>evalGoal(g,wk).label+'. One drink is a 12 oz beer, 5 oz of wine or 1.5 oz of liquor.';
 const isHome=g=>g.cat==='home'&&g.type==='check';
 function openFlow(wk,gid){if(S.chess?.user&&(!S.chess.at||Date.now()-S.chess.at>6*36e5))chessSync().then(()=>{if($('#flow').open)drawFlow()});const c=cfgOf(wk);F={wk,steps:[...new Set(c.goals.filter(g=>g.type!=='rating').flatMap(g=>isHome(g)?['home']:g.page2?[g.id,g.id+'#2']:[g.id])),...(chalItems(wk).length?['challenges']:[]),...(epicItems(wk).some(i=>i.x)?['epics']:[]),'result'],i:0};
  if(gid){const g=c.goals.find(g=>g.id===gid);F.i=Math.max(0,F.steps.indexOf(g&&isHome(g)?'home':gid))}$('#flow').innerHTML='';drawFlow();if(!$('#flow').open)$('#flow').showModal()}
@@ -697,6 +709,7 @@ function unanswered(wk){const v=weekOf(wk).v,out=[],no=x=>x==null||x==='',add1=(
   else if(g.type==='glass'){if(!sessionsIn(wk).length&&!retiredIn(wk))add1(step,g.name,g.cat)}
   else if(g.type==='spend'){if(g.target&&no(v[g.id]))add1(step,g.name,g.cat)}
   else if(g.pair){if(no(v[g.id]))add1(step,'Strength sessions',g.cat);if(no(v[g.pair]))add1(step,'Stretching sessions',g.cat)}
+  else if(g.type==='units'){if(!drinkDays(wk).length)add1(step,g.name,g.cat)}
   else if(no(v[g.id])&&!(g.id==='chess'&&S.chess?.user))add1(step,g.name,g.cat);
   if(g.extra&&v[g.id+'_x']===undefined)add1(step,g.extra,g.cat)}
  for(const c of chalItems(wk))if(no(v['ch:'+c.id]))add1('challenges',c.name,'bonus');
@@ -717,6 +730,8 @@ function drawFlow(){
   if(pg2&&g.page2==='glass'){const d=w.v.glass_d||{};h+=`<h1>What did you work on?</h1><p class="muted">${g.dw?`These details are ${g.dw}% of your stained glass grade.`:'For your own notes.'} <b id="gscore">${pc(g.p*100)} so far</b></p><p class="mt"><b>Stage</b></p><div class="stages" style="margin:8px 0 0">${STAGES.map((t,j)=>`<button data-a="gstage" data-x="${j}" class="${d.stage===j?'now':''}" aria-pressed="${d.stage===j}">${t}</button>`).join('')}</div><label class="f">What did you do?<textarea data-i="gd" data-k="did">${esc(d.did)}</textarea></label><label class="f">Next step<textarea data-i="gd" data-k="next" placeholder="What will you do first next time?">${esc(d.next)}</textarea></label>`;const ls=S.glass.current?.sessions.filter(t=>t.date>=wk&&t.date<=add(wk,6)).at(-1);if(ls)h+=thumbs('s:'+ls.id)+`<button class="btn alt mt" data-a="addPhoto" data-x="s:${ls.id}">Add a photo (optional)</button>`}
   else if(pg2){const d=w.v[gid+'_d']||{},T=(t,l)=>`<p class="mt"><b>${l}</b></p>${S.tags[t].length||d[t]?.length?`<div class="chips">${[...new Set([...S.tags[t],...(d[t]||[])])].map(n=>`<button data-a="tag" data-t="${t}" data-x="${esc(n)}" aria-pressed="${!!d[t]?.includes(n)}">${esc(n)}</button>`).join('')}</div>`:''}<form data-f="tag" data-x="${t}" class="addtag"><input name="n" maxlength="50" placeholder="Add a ${t==='tools'?'tool':'project'}" aria-label="Add a ${t==='tools'?'tool':'project'}"><button class="btn alt">Add</button></form>`;
    h+=`<h1>What did you work with?</h1><p class="muted">Not graded. It shows where your time goes.</p>${T('projects','Project')}${T('tools','Tool')}<p class="muted sm mt">Update stages and finish projects on the Epics screen.</p>`}
+  else if(g.type==='units'){const t=today(),days=[...new Set([...[0,1,2,3,4,5,6].map(n=>add(wk,n)).filter(d=>d<=t),...weekDays(wk),...(t<wk?[t]:[])])].sort();
+   h+=`<h1>Drinks and mood</h1><p class="muted">${g1label(g,wk)}</p>${days.map(d=>`<div class="hq"><p><b>${fmt(d,{weekday:'long',month:'short',day:'numeric'})}</b></p><p class="muted sm">Drinks</p>${drinkBtns(d)}<p class="muted sm">Mood, 5 is best</p>${moodBtns(d)}</div>`).join('')}`}
   else if(g.type==='gmin'&&!S.glass.current)h+=`<h1>${esc(g.q)}</h1><p class="muted">${x?`${x} minutes logged this week. `:''}You have no active piece. Start one to add time, or skip ahead.</p>${startForm()}`;
   else if(g.type==='spend')h+=`<h1>How much did you spend this week?</h1><p class="muted">${g.target?`Your limit is ${money(g.target)}. `:''}Leave out rent, bills and card payments.</p>${S.spendImp&&S.spendImp.through>=wk?`<p class="muted sm">Imported through ${fmt(S.spendImp.through)}.</p>`:''}${g.target?`<input class="big" data-i="val" inputmode="decimal" placeholder="$0" value="${x??''}" aria-label="Dollars spent">`:''}<button class="btn alt mt" data-a="moneyTargets">${g.target?'Change limit':'Set your weekly limit'}</button>${importBtn()}${spendPanel(wk,g.target)}<button class="link mt" data-a="payoff">See pay-down plan</button>`;
   else{h+=`<h1>${esc(g.q||g.name)}</h1>`;const goal=g.pair?`${g.target} total, at least ${g.min} strength`:g.type==='min'||g.type==='gmin'?`${g.target} minutes`:g.type==='nights'?`${g.target} of 7 nights`:g.type==='count'?`${g.target} ${g.unit||'times'}`:'';
@@ -731,6 +746,7 @@ function drawFlow(){
   if(i===steps.length-2)next='See my grade'}
  if(F.ret&&id!=='result')next=steps[i+1]===id+'#2'&&minutesOf(id)?'Next':'See my grade';
  $('#flow').innerHTML=`<div class="flow"><div class="ftop"><div class="bar"><i style="width:${i/(steps.length-1)*100}%;background:var(--accent)"></i></div><button class="x" data-a="closeFlow" aria-label="Save and close">Close</button></div>${hd}<div class="fbody" data-s="${id}"><div class="fmid"${tint(id,wk)}>${h}</div></div><div class="fnav"><button class="btn alt" data-a="back" ${i?'':'disabled'}>Back</button><button class="btn" data-a="${id==='result'?'closeFlow':'next'}">${next}</button></div></div>`;$('#flow .fbody').scrollTop=keep;fillPhotos()}
+function redrawDay(){if($('#flow').open)drawFlow();else logSheet();render()}
 function setVal(v){const id=F.steps[F.i],w=week(F.wk);if(cfgOf(F.wk).goals.find(g=>g.id===id)?.type==='gmin')return setGlass(F.wk,v);if(v==null)delete w.v[id];else w.v[id]=v;save()}
 
 /* ---------- Charts ---------- */
@@ -793,12 +809,25 @@ function gradeCard(o,sub,cut){const c=cut||S.settings.cut;return`<div class="car
  <div class="card list">${CK.map(k=>`<button class="row" data-a="cat" data-x="${k}"><span class="dot" style="background:${CATS[k].c[0]}"></span><span class="grow">${CATS[k].n}</span><span class="muted sm">${pc(o.cats[k])}</span>${badge(letter(o.cats[k],c))}</button>`).join('')}</div>`}
 const chev=(a,t,s,p,n)=>`<div class="nav"><button data-a="${a}" data-x="-1" ${p?'':'disabled'} aria-label="Previous">‹</button><div class="center"><h1>${t}</h1>${s?`<p class="muted sm">${s}</p>`:''}</div><button data-a="${a}" data-x="1" ${n?'':'disabled'} aria-label="Next">›</button></div>`;
 const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+/* Mood beside drinking and exercise, for a month, quarter or year. */
+const exercised=d=>{const m=monday(d),w=weekOf(m<firstWk()?firstWk():m).days?.[d];return['cardio','strength','stretch'].some(k=>w?.[k]?.length)};
+const avgOf=l=>l.length?l.reduce((a,b)=>a+b,0)/l.length:null;
+function moodCard(match){const days=Object.keys(S.dlog).filter(match).sort(),moods=days.filter(d=>S.dlog[d].mood),dr=days.filter(d=>S.dlog[d].drinks!=null);
+ const head_='<h2>Mood and drinks</h2>';if(!days.length)return head_+'<div class="card muted">Nothing logged yet. Use Log today.</div>';
+ const row=(l,list)=>{const a=avgOf(list.map(d=>S.dlog[d].mood));return`<div class="row"><span class="grow">${l}<span class="muted sm" style="display:block">${plural(list.length,'day')}</span></span><b style="font-weight:600">${a==null?'–':a.toFixed(1)}</b></div>`};
+ const total=dr.reduce((t,d)=>t+S.dlog[d].drinks,0),dow=[1,2,3,4,5,6,0].map(n=>{const on=l=>l.filter(d=>D(d).getDay()===n);return{n:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][n],m:avgOf(on(moods).map(d=>S.dlog[d].mood)),k:avgOf(on(dr).map(d=>S.dlog[d].drinks))}});
+ const pts=[...new Set(moods.map(monday))].map(w=>({k:w,x:fmt(w),y:Math.round(avgOf(moods.filter(d=>monday(d)===w).map(d=>S.dlog[d].mood))*10)/10}));
+ return head_+`<div class="card list">${row('Average mood',moods)}<div class="row"><span class="grow">Drinks logged<span class="muted sm" style="display:block">${dr.filter(d=>S.dlog[d].drinks).length} drinking days of ${dr.length}</span></span><b style="font-weight:600">${total}</b></div></div>
+ <h2>Mood on different days</h2><div class="card list">${row('Drinking days',moods.filter(d=>S.dlog[d].drinks>0))}${row('No-drink days',moods.filter(d=>S.dlog[d].drinks===0))}${row('Exercise days',moods.filter(exercised))}${row('No exercise logged',moods.filter(d=>!exercised(d)))}</div>
+ <h2>By day of the week</h2><div class="card"><div class="dow"><span></span><span class="muted sm">Mood</span><span></span><span class="muted sm">Drinks</span>${dow.map(x=>`<span class="sm">${x.n}</span><span class="dbar"><i style="width:${(x.m||0)*20}%;background:#8052c4"></i></span><span class="sm muted">${x.m==null?'–':x.m.toFixed(1)}</span><span class="sm muted">${x.k==null?'–':x.k.toFixed(1)}</span>`).join('')}</div><p class="muted sm mt">Averages. A few weeks of logging will make these meaningful.</p></div>`+
+ (pts.length>1?`<div class="card"><h3>Mood by week</h3>${lineChart([{p:pts,c:'#8052c4'}],{f:x=>x,label:'Average mood by week'})}</div>`:'')}
+
 function vReport(){
  const st=streak(),ws=allWeeks(),yr=averageOver(monthsSoFar());
  let h=`<h1>Report Card</h1><div class="card stats"><div><b>${st.run}</b><span>Winning streak</span></div><div><b>${st.best}</b><span>Best streak</span></div><div><b>${pc(yr.pct)}</b><span>Year average</span></div></div>
  <div class="seg">${['week','month','quarter','year'].map(m=>`<button data-a="mode" data-x="${m}" aria-pressed="${rep.mode===m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div>`;
  const last=curWk(),first=firstWk();
- if(rep.mode==='year')return h+vYear();
+ if(rep.mode==='year')return h+vYear()+moodCard(d=>d.slice(0,4)===yearOf());
  if(rep.mode==='week'){const e=evalWeek(rep.w);h+=chev('rw','Week of '+fmt(rep.w),'',rep.w>first,rep.w<last);
   h+=e.excused?`<div class="card"><h3>Exception week</h3><p class="muted sm">Left out of your averages.</p></div>`:e.done?gradeCard(e,`${e.core.filter(g=>g.met).length} of ${e.core.length} goals met${e.bonus?`, +${e.bonus} bonus`:''}`,e.cut):`<div class="card"><h3>Not checked in yet</h3><button class="btn mt" data-a="checkin" data-x="${rep.w}">Check in</button></div>`;
   const nt=weekNotes(rep.w);if(nt.length)h+=`<h2>What you did</h2><div class="card list">${nt.map(x=>noteRow(x)).join('')}</div>`;
@@ -808,11 +837,12 @@ function vReport(){
   h+=gradeCard(a,g.length?`Average of ${plural(g.length,'week')}`:'No finished weeks yet');
   const pend=w.filter(k=>k<curWk()&&!weekOf(k).done).length;if(pend)h+=`<p class="muted sm" style="margin:0 4px 12px">${plural(pend,'week')} not checked in, so not in this average.</p>`;
   const R=(l,v)=>`<div class="row"><span class="grow">${l}</span><b style="font-weight:600;text-align:right">${v}</b></div>`,pb=balances().filter(p=>p.k<m).at(-1),mw=w.map(k=>weekOf(k).v.weight).filter(Boolean).at(-1),wsc=weightScore(m),zsc=waistScore(m);
+  h+=moodCard(d=>d.slice(0,7)===m);
   h+=`<h2>Monthly check-in</h2><div class="card list">${R('Weight',mw?mw+' lb':'–')}${wsc?R('Weight progress',Math.round(wsc.p*100)+'%'+`<span class="sm muted" style="display:block;font-weight:400">Average ${wsc.avg.toFixed(1)} lb, goal ${S.body.goalWeight}${wsc.gain?`. Up ${wsc.gain.toFixed(1)} lb, so this month scores zero`:''}</span>`):''}${isQEnd(m)?R('Waist',(M?.waist?M.waist+' in':'–')+(zsc?`<span class="sm muted" style="display:block;font-weight:400">${Math.round(zsc.p*100)}% of the way to ${S.body.goalWaist}</span>`:'')):''}${R('Rings closed',M?.rings!=null?M.rings+' days':'–')}${R('Card balance',M?.card!=null?money(M.card)+(pb?`<span class="sm muted" style="display:block;font-weight:400">${M.card<pb.y?'Down '+money(pb.y-M.card):M.card>pb.y?'Up '+money(M.card-pb.y):'No change'}</span>`:''):'–')}${R('Missed payments',M?M.missed||0:'–')}${R('New card debt',M?M.newDebt?'Yes':'None':'–')}${R('Debt goal',dg?(dg.met?'Met':'Not met')+`<span class="sm muted" style="display:block;font-weight:400">Goal: down ${money(S.settings.debtTarget)}</span>`:S.settings.debtTarget?'Needs balances':'Not set')}${potSources().length||sideNeed()?R('Side income',money(potMonth(m))+(sideNeed()?' of '+money(sideNeed())+' needed':'')):''}${R('Chess rating',M?.elo??'–')}</div><button class="btn alt" data-a="month" data-x="${m}">${M?'Edit':'Fill in'} ${monthName(m)} check-in</button><h2>Trends</h2>${trends()}`}
  if(rep.mode==='quarter'){const q=rep.q,ms=qMonths(q),g=graded(weeksInQ(q)),ep=S.plans.filter(x=>qOf(x.due.slice(0,7))===q).sort((a,b)=>a.due<b.due?-1:1);
   h+=chev('rq',q.slice(5)+' '+q.slice(0,4),`${monthName(ms[0])} to ${monthName(ms[2])}`,q>qOf(first.slice(0,7)),q<first.slice(0,4)+'-Q4'||q<qOf(last.slice(0,7)));h+=completedCard(x=>qOf(x.end.slice(0,7))===q);
   h+=`<h2>Epics due this quarter</h2><div class="card list">${ep.length?ep.map(x=>`<button class="row" data-a="openEpics" style="width:100%;text-align:left"><span class="dot" style="background:${CATS[x.cat].c[0]}"></span><span class="grow">${esc(x.name)}<span class="muted sm" style="display:block">${x.done?'Done '+fmt(x.done):(x.flex?'Target ':'Deadline ')+fmt(x.due)}</span>${epicBar(x)}</span></button>`).join(''):'<div class="row muted">No epics due this quarter. Add them under Projects.</div>'}</div>`;
-  h+=`<h2>Grades</h2>`+gradeCard(averageOver(ms),g.length?`Average of ${plural(g.length,'week')}`:'No finished weeks yet')+`<div class="card list">${ms.map(m=>{const a=averageOver([m]);return`<button class="row" data-a="openMonth" data-x="${m}" ${m<first.slice(0,7)||m>last.slice(0,7)?'disabled':''}><span class="grow">${monthName(m)}</span><span class="muted sm">${pc(a.pct)}</span>${badge(letter(a.pct,S.settings.cut))}</button>`}).join('')}</div>`}
+  h+=`<h2>Grades</h2>`+gradeCard(averageOver(ms),g.length?`Average of ${plural(g.length,'week')}`:'No finished weeks yet')+`<div class="card list">${ms.map(m=>{const a=averageOver([m]);return`<button class="row" data-a="openMonth" data-x="${m}" ${m<first.slice(0,7)||m>last.slice(0,7)?'disabled':''}><span class="grow">${monthName(m)}</span><span class="muted sm">${pc(a.pct)}</span>${badge(letter(a.pct,S.settings.cut))}</button>`}).join('')}</div>`+moodCard(d=>ms.includes(d.slice(0,7)))}
  return h}
 const series=(start,key)=>{const p=Object.keys(S.months).sort().filter(m=>S.months[m][key]!=null).map(m=>({k:m,x:monthName(m,'short'),y:S.months[m][key]}));if(start!=null)p.unshift({k:'0',x:'Start',y:start});return p};
 const balances=()=>series(S.body.card,'card');
@@ -890,7 +920,7 @@ function startPiece(n){if(S.glass.current)return toast('Finish your current piec
 function endPiece(x){S.glass.past.push({...S.glass.current,end:today(),...x});S.glass.current=null;save()}
 
 /* ---------- Settings ---------- */
-const tgt=g=>g.type==='rating'?'Rating ends the week higher':g.type==='spend'?(limitFor(curWk(),g.target)?`${money(limitFor(curWk(),g.target))} limit`:'No limit set'):(g.type==='check'?'Yes or no':g.type==='weight'?'Once a week':g.type==='min'||g.type==='gmin'?g.target+' min':g.type==='nights'?g.target+' of 7 nights':g.target+' '+(g.unit||'times'))+(g.later?`, then ${g.later} from ${fmt(g.laterFrom)}`:'')+(g.end?`, until ${fmt(g.end)}`:'');
+const tgt=g=>g.type==='rating'?'Rating ends the week higher':g.type==='spend'?(limitFor(curWk(),g.target)?`${money(limitFor(curWk(),g.target))} limit`:'No limit set'):(g.type==='check'?'Yes or no':g.type==='weight'?'Once a week':g.type==='min'||g.type==='gmin'?g.target+' min':g.type==='nights'?g.target+' of 7 nights':g.type==='units'?g.target+' drinks or fewer':g.target+' '+(g.unit||'times'))+(g.later?`, then ${g.later} from ${fmt(g.laterFrom)}`:'')+(g.end?`, until ${fmt(g.end)}`:'');
 /* Money screen: this week, cards, pay-down plan, monthly picture and side income in one place. */
 function vMoney(){const wk=curWk(),r=S.spendImp,g=spendGoal(),limit=limitFor(wk,g?.target),row=(a,b)=>`<div class="row"><span class="grow">${a}</span><b style="font-weight:600;text-align:right">${b}</b></div>`;
  const spent=weekOf(wk).v.spend??r?.weeks[wk],last=add(wk,-7),ls=weekOf(last).v.spend??r?.weeks[last],ll=limitFor(last,g?.target),mins=minsMonthly();
@@ -1099,6 +1129,7 @@ chessSync:()=>chessSync().then(()=>{if($('#flow').open)drawFlow()}),retireProj(x
  debtBy:debtBySheet,balances:balancesSheet,extraPay:extraSheet,undoExtra(x){const e=S.extraPays?.[+x],c=allCards().find(c=>c.id===e?.card);if(c)c.bal=(c.bal||0)+e.amt;if(e)S.extraPays.splice(+x,1);recordBalance();save();extraSheet();render()},
  quickLog(){logBack=0;logSheet()},logDay(x){logBack=+x;logSheet()},logAdd(x){const[k,n]=x.split('|');logAdd(k,+n||1);logSheet();render()},logUndo(x){logUndo(x);logSheet();render()},
  jump(x){F.ret=true;F.i=F.steps.indexOf(x);drawFlow()},
+ dayDrink(x){const[d,n]=x.split('|');setDay(d,'drinks',+n);redrawDay()},dayMood(x){const[d,n]=x.split('|');setDay(d,'mood',+n);redrawDay()},
  homeSet(x){const[k,n]=x.split('|');week(F.wk).v[k]=n==='1';save();drawFlow();render()},
  pairSet(x){const[k,n]=x.split('|');week(F.wk).v[k]=+n;save();drawFlow();render()},
  chalSet(x){const[c,n]=x.split('|');week(F.wk).v['ch:'+c]=+n;save();drawFlow();render()},
