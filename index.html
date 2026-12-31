@@ -836,9 +836,35 @@ function moodCard(match){const days=Object.keys(S.dlog).filter(match).sort(),moo
  <h2>By day of the week</h2><div class="card"><div class="dow"><span></span><span class="muted sm">Mood</span><span></span><span class="muted sm">Drinks</span>${dow.map(x=>`<span class="sm">${x.n}</span><span class="dbar"><i style="width:${(x.m||0)*20}%;background:#8052c4"></i></span><span class="sm muted">${x.m==null?'–':x.m.toFixed(1)}</span><span class="sm muted">${x.k==null?'–':x.k.toFixed(1)}</span>`).join('')}</div><p class="muted sm mt">Averages. A few weeks of logging will make these meaningful.</p></div>`+
  (pts.length>1?`<div class="card"><h3>Mood by week</h3>${lineChart([{p:pts,c:'#8052c4'}],{f:x=>x,label:'Average mood by week'})}</div>`:'')}
 
+/* Look back at any year. Mood and drinks are left out on purpose. */
+function recapSheet(y){
+ const now=yearOf(),years=[...new Set([now,...allWeeks().map(w=>w.slice(0,4))])].sort();y=years.includes(y)?y:now;
+ const ws=allWeeks().filter(w=>w.slice(0,4)===y),ev=graded(ws),inY=d=>!!d&&d.slice(0,4)===y,R=(l,v)=>`<div class="row"><span class="grow">${l}</span><b style="font-weight:600;text-align:right">${v}</b></div>`,list=a=>`<div class="card list">${a.join('')}</div>`,sum=f=>ws.reduce((t,w)=>t+(+f(w)||0),0),val=id=>sum(w=>weekOf(w).v[id]),hrs=m=>plural(Math.round(m/6)/10,'hour');
+ let run=0,best=0;for(const e of ev){run='AB'.includes(e.L)?run+1:0;best=Math.max(best,run)}
+ const a=average(ev),wins=ev.filter(e=>'AB'.includes(e.L)).length,bm=[...new Set(ws.map(w=>w.slice(0,7)))].map(m=>[m,averageOver([m]).pct]).filter(x=>x[1]!=null).sort((p,q)=>q[1]-p[1])[0];
+ let h=head(y===now?y+' so far':y+' recap')+(years.length>1?`<div class="seg">${years.map(n=>`<button data-a="recap" data-x="${n}" aria-pressed="${n===y}">${n}</button>`).join('')}</div>`:'');
+ h+=`<h2>Highlights</h2>`+list([R('Winning weeks',ev.length?`${wins} of ${ev.length}`:'–'),R('Best winning streak',plural(best,'week')),R('Average grade',pc(a.pct)),R('Best month',bm?`${monthName(bm[0])}, ${pc(bm[1])}`:'–')]);
+ const goals=new Map();for(const g of[...S.settings.goals,...ws.flatMap(w=>cfgOf(w).goals)])if(!goals.has(g.id))goals.set(g.id,g);
+ const time=[...goals.values()].filter(g=>g.type==='min').map(g=>[g.name,val(g.id)]);time.push(['Stained glass',sum(glassMin)]);
+ const sideH=potSources().reduce((t,x)=>t+Object.entries(x.log||{}).filter(([k])=>inY(k)).reduce((n,[,v])=>n+(v.hrs||0),0),0);if(sideH)time.push(['Side income work',sideH*60]);
+ const tm=time.filter(x=>x[1]>0).sort((p,q)=>q[1]-p[1]);
+ h+=`<h2>Time spent</h2>`+list(tm.length?tm.map(([n,m])=>R(esc(n),hrs(m))):['<div class="row muted">No time logged yet.</div>']);
+ const done=[...S.finished.filter(f=>!f.retired&&inY(f.end)).map(f=>({n:f.name,d:f.end,k:'Motion',ph:['m:'+f.id]})),...S.glass.past.filter(x=>!x.retired&&inY(x.end)).map(x=>({n:x.name,d:x.end,k:'Stained glass',ph:['p:'+x.id,...x.sessions.map(q=>'s:'+q.id)]})),...S.plans.filter(x=>inY(x.done)&&!x.type).map(x=>({n:x.name,d:x.done,k:'Epic',ph:[]}))].sort((p,q)=>p.d<q.d?-1:1);
+ h+=`<h2>Finished${done.length?` (${done.length})`:''}</h2>`+list(done.length?done.map(x=>{const own=x.ph.flatMap(k=>(ownerOf(k)?.photos||[]).map(i=>[i,k]));return`<div class="row" style="display:block"><b style="font-weight:600">${esc(x.n)}</b><span class="muted sm" style="display:block">${x.k}, ${fmt(x.d)}</span>${own.length?`<div class="strip">${own.map(([i,k])=>`<button data-a="photo" data-x="${esc(i)}" data-k="${esc(k)}" aria-label="View photo"><img data-ph="${esc(i)}" alt=""></button>`).join('')}</div>`:''}</div>`}):['<div class="row muted">Nothing finished yet.</div>']);
+ const home=[...goals.values()].filter(g=>g.cat==='home').map(g=>[g.name,ws.filter(w=>weekOf(w).v[g.id]===true||+weekOf(w).v[g.id]>0).length]);
+ const tot=[['Strength sessions',val('strength')],['Stretching sessions',val('stretch')],['Applications and outreach',val('outreach')],['Career moves',ws.filter(w=>weekOf(w).v.move).length],['Rapid chess games',ws.reduce((t,w)=>t+(+(weekOf(w).v.chess??rapidIn(w))||0),0)],['Vegan meals',val('vegan')],...home.map(([n,c])=>[n+', weeks',c]),...(S.chals||[]).filter(c=>inY(c.month+'-01')).map(c=>[c.name+', days kept',val('ch:'+c.id)])].filter(x=>x[1]>0);
+ h+=`<h2>Totals</h2>`+list(tot.length?tot.map(([n,c])=>R(esc(n),c)):['<div class="row muted">Nothing logged yet.</div>']);
+ /* Change over the year: from the last reading before it (or the starting number) to the last one in it. */
+ const first=y===years[0],change=(name,pts,base,f)=>{const cur=pts.filter(p=>inY(p.d)).at(-1);if(!cur)return'';const start=pts.filter(p=>p.d<y).at(-1)?.y??(first&&base?base:pts.find(p=>inY(p.d)).y),d=Math.round((cur.y-start)*10)/10;return R(name,`${f(start)} to ${f(cur.y)}<span class="muted sm" style="display:block;font-weight:400">${d?(d<0?'Down ':'Up ')+f(Math.abs(d)):'No change'}</span>`)};
+ const monthly=k=>Object.keys(S.months).sort().filter(m=>S.months[m][k]!=null).map(m=>({d:m,y:S.months[m][k]})),games=(S.chess?.games||[]).filter(g=>g.tc==='rapid'&&g.rt).map(g=>({d:g.d,y:g.rt})).sort((p,q)=>p.d<q.d?-1:1);
+ const earned=potSources().reduce((t,x)=>t+Object.entries(x.log||{}).filter(([k])=>inY(k)).reduce((n,[,v])=>n+(v.amt||0),0),0);
+ const pr=change('Weight',allWeeks().filter(k=>weekOf(k).v.weight).map(k=>({d:k,y:weekOf(k).v.weight})),S.body.weight,n=>n+' lb')+change('Waist',monthly('waist'),S.body.waist,n=>n+' in')+change('Card balance',monthly('card'),S.body.card,money)+change('Rapid rating',games.length?games:monthly('elo'),S.body.elo,n=>n)+(earned?R('Side income',money(earned)):'');
+ h+=`<h2>Progress</h2>`+(pr?`<details class="card"><summary style="min-height:44px;display:flex;align-items:center;font-weight:600">Tap to show your numbers</summary><div class="list">${pr}</div></details>`:'<div class="card muted">No readings yet.</div>');
+ sheet(h)}
 function vReport(){
  const st=streak(),ws=allWeeks(),yr=averageOver(monthsSoFar());
  let h=`<h1>Report Card</h1><div class="card stats"><div><b>${st.run}</b><span>Winning streak</span></div><div><b>${st.best}</b><span>Best streak</span></div><div><b>${pc(yr.pct)}</b><span>Year average</span></div></div>
+ <button class="btn alt" style="margin-bottom:12px" data-a="recap" data-x="">Year recap</button>
  <div class="seg">${['week','month','quarter','year'].map(m=>`<button data-a="mode" data-x="${m}" aria-pressed="${rep.mode===m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div>`;
  const last=curWk(),first=firstWk();
  if(rep.mode==='year')return h+vYear()+moodCard(d=>d.slice(0,4)===yearOf());
@@ -1134,7 +1160,7 @@ const A={
  tab(x){tab=x;if(x==='week')vw=curWk();render();toTop()},
  wk(x){vw=add(vw,+x);render()},checkin(x){openFlow(x)},goal(x,b){openFlow(b.dataset.w,x)},
  hideInstall(){S.installHint=false;save();render()},setup:setupSheet,grading:gradingSheet,month:monthSheet,cat:catSheet,
- close:closeSheet,closeFlow(){$('#flow').close()},next(){go(1)},back(){go(-1)},
+ recap:recapSheet,close:closeSheet,closeFlow(){$('#flow').close()},next(){go(1)},back(){go(-1)},
  exception(wk){if(!confirm('Make this an exception week? It is left out of your averages.'))return;const w=week(wk);w.had=!!w.done;w.status='exception';w.done=true;if(!w.snap||wk===curWk())w.snap=liveCfg(wk);save();render()},
   include(wk){const w=week(wk);delete w.status;w.done=!!w.had;delete w.had;if(!w.done)delete w.snap;save();render()},
  set(x){const g=cfgOf(F.wk).goals.find(g=>g.id===F.steps[F.i]);setVal(g.type==='check'?x==='1':+x);drawFlow()},
