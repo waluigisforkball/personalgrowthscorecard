@@ -771,11 +771,11 @@ function yearGoals(){
  const y=yearOf(),ws=yearWeeks(),cur=curWk(),b=S.body,Y=S.settings.year,out=[],d0=D(ws[0]),d1=D(y+'-12-31'),at=d=>Math.max(0,Math.min(1,(D(d)-d0)/(d1-d0))),el=at(today()),cl=x=>Math.max(0,Math.min(1,x));
  const lastDay=k=>{const m=Object.keys(S.months).sort().filter(m=>S.months[m][k]!=null).at(-1);return m?add(addMonth(m,1)+'-01',-1):null},lw=allWeeks().filter(k=>weekOf(k).v.weight).at(-1);
  const move=(id,cat,name,a,z,now,f,on)=>{if(!a||z==null||a===z)return;const c=now??a;out.push({id,cat,name,p:cl((a-c)/(a-z)),pace:on?Math.min(el,at(on)):0,label:`${f(c)} now, goal ${f(z)}`})};
- const sum=(id,val,f,u)=>{const g0=S.settings.goals.find(g=>g.id===id);if(!g0?.on)return;let t=0,due=0,v=0;for(const w of ws){const o=weekOf(w);v+=val(w)||0;if(o.status)continue;const g=cfgOf(w).goals.find(g=>g.id===id);if(!g?.target)continue;const m=g.type==='glass'?g.target*(g.minLen||45):g.target;t+=m;if(w<cur||o.done)due+=m}
-  if(t)out.push({id,cat:g0.cat,name:g0.name,p:cl(v/t),pace:due/t,label:`${f(v)} of ${f(t)} ${u}`})},h=m=>m%60?(m/60).toFixed(1):m/60;
+ const sum=(id,val,f,u,part,name,key)=>{const g0=S.settings.goals.find(g=>g.id===id);if(!g0?.on)return;let t=0,due=0,v=0;for(const w of ws){const o=weekOf(w);v+=val(w)||0;if(o.status)continue;const g=cfgOf(w).goals.find(g=>g.id===id);if(!g?.target)continue;const m=part?part(g):g.type==='glass'?g.target*(g.minLen||45):g.target;t+=m;if(w<cur||o.done)due+=m}
+  if(t)out.push({id:key||id,cat:g0.cat,name:name||g0.name,p:cl(v/t),pace:due/t,label:`${f(v)} of ${f(t)} ${u}`})},h=m=>m%60?(m/60).toFixed(1):m/60;
  move('weight','health','Weight',b.weight,b.goalWeight,latest(weightPts()),x=>x+' lb',lw&&add(lw,6));
  move('waist','health','Waist',b.waist,b.goalWaist,latest(series(null,'waist')),x=>x+' in',lastDay('waist'));
- sum('cardio',w=>weekOf(w).v.cardio,h,'hours');sum('strength',w=>weekOf(w).v.strength,n=>n,'sessions');
+ sum('cardio',w=>weekOf(w).v.cardio,h,'hours');sum('strength',w=>weekOf(w).v.strength,n=>n,'sessions',g=>g.min??g.target,'Strength');sum('strength',w=>weekOf(w).v.stretch,n=>n,'sessions',g=>g.pair?g.target-g.min:0,'Stretching','stretch');
  if(b.card>Y.card)move('card','money','Card balance',b.card,Y.card,latest(balances()),money,lastDay('card'));
  sum('motion',w=>weekOf(w).v.motion,h,'hours');sum('glass',glassMin,h,'hours');
  const cnt=(id,cat,name,n,t)=>{if(t)out.push({id,cat,name,p:cl(n/t),pace:Math.floor(t*el)/t,label:`${n} of ${t} finished`})};
