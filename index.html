@@ -101,6 +101,8 @@ dialog{--bg:#fff;--card:#f1f1f5;--fill:#e4e4ea;--line:#d8d8e0;--edge:#b9b9c4}
 @keyframes logpop{0%{transform:scale(.92);box-shadow:0 0 0 0 rgba(46,190,120,.7)}60%{transform:scale(1.05)}100%{transform:scale(1);box-shadow:0 0 0 14px rgba(46,190,120,0)}}
 @media (prefers-reduced-motion:reduce){.logbtn.pop{animation:none}}
 .seg small{display:block;font-size:12px;font-weight:400;opacity:.75}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal button{min-height:46px;border-radius:10px;background:var(--fill);font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0}.cal button.now{box-shadow:inset 0 0 0 2px var(--accent)}.cal button[aria-pressed=true]{background:var(--line);font-weight:700}.cal .dots{display:flex;gap:2px;height:6px}.cal .dots i{width:6px;height:6px;border-radius:50%}
+.sech{font:inherit;color:inherit;padding:6px 0;min-height:36px}
 .actions{display:flex;gap:8px;margin-bottom:12px}.actions .logbtn:first-child{flex:1.5}.actions .logbtn{flex:1;margin:0}
 .logbtn{margin:0 0 12px;min-height:44px;font-size:16px}
 .winbtn{display:block;width:100%;background:none;padding:0;margin-bottom:6px}.winbtn span{display:block}
@@ -623,7 +625,7 @@ function vWeek(){
  if(vw===cur){const yg=yearGoals();if(yg.length){const ok=yg.filter(g=>g.p>=g.pace-.02).length;h+=`<button class="card banner" data-a="openYear" style="width:100%;text-align:left"><span class="grow"><b>Year goals</b><span class="muted sm" style="display:block">${pre?plural(yg.length,'goal')+' ready to go':`On pace for ${ok} of ${yg.length}`}</span><span class="bar" style="display:block"><i style="width:${yg.reduce((t,g)=>t+g.p,0)/yg.length*100}%;background:var(--accent)"></i></span></span><span class="muted">›</span></button>`}}
  if(vw===cur){const act=S.plans.filter(p=>!p.done);if(act.length)h+=`<h2>Epics</h2><div class="card list">${act.map(p=>{const n=nextStep(p);return`<button class="row" data-a="openEpics" style="width:100%;text-align:left"><span class="dot" style="background:${CATS[p.cat].c[0]}"></span><span class="grow"><b style="font-weight:600">${esc(p.name)}</b><span class="muted sm" style="display:block">${n?`Next: ${esc(n.t)}${n.due?', '+fmt(n.due):''}`:p.ms.length?'All steps done. Mark it complete.':'Add your first step'}</span>${epicBar(p)}</span><span class="muted">›</span></button>`}).join('')}</div>`}
  for(const k of[...CK,'bonus']){const l=e.goals.filter(g=>g.cat===k&&g.type!=='chal');if(!l.length)continue;
-  h+=`<div style="display:flex;align-items:center;margin:22px 4px 8px"><h2 class="grow" style="margin:0;display:flex;align-items:center;gap:8px"><i style="width:10px;height:10px;border-radius:50%;background:${CATS[k].c[0]};flex:none"></i>${CATS[k].n}${k==='money'&&cfgOf(vw).weights.money!==1?` <span class="muted sm" style="font-weight:400">counts ${cfgOf(vw).weights.money}x</span>`:''}</h2>${k==='bonus'?`<span class="muted sm">+${cfgOf(vw).pts} each, up to ${BONUS_CAP}</span>`:!e.excused&&e.done?badge(letter(e.cats[k],e.cut)):e.excused?'':`<span class="muted sm">${l.filter(g=>g.met).length} of ${l.filter(g=>!g.skip).length}</span>`}</div><div class="card list">${l.map(g=>goalRow(g,vw)).join('')}</div>`}
+  h+=`<div style="display:flex;align-items:center;margin:22px 4px 8px"><h2 class="grow" style="margin:0;display:flex;align-items:center;gap:8px"><i style="width:10px;height:10px;border-radius:50%;background:${CATS[k].c[0]};flex:none"></i>${k==='bonus'?CATS[k].n:`<button class="sech" data-a="cat" data-x="${k}">${CATS[k].n} ›</button>`}${k==='money'&&cfgOf(vw).weights.money!==1?` <span class="muted sm" style="font-weight:400">counts ${cfgOf(vw).weights.money}x</span>`:''}</h2>${k==='bonus'?`<span class="muted sm">+${cfgOf(vw).pts} each, up to ${BONUS_CAP}</span>`:!e.excused&&e.done?badge(letter(e.cats[k],e.cut)):e.excused?'':`<span class="muted sm">${l.filter(g=>g.met).length} of ${l.filter(g=>!g.skip).length}</span>`}</div><div class="card list">${l.map(g=>goalRow(g,vw)).join('')}</div>`}
  const ch=e.goals.filter(g=>g.type==='chal');
  if(ch.length)h+=`<div style="display:flex;align-items:center;margin:22px 4px 8px"><h2 class="grow" style="margin:0;display:flex;align-items:center;gap:8px"><i style="width:10px;height:10px;border-radius:50%;background:${CATS.bonus.c[0]};flex:none"></i>Monthly challenges</h2><span class="muted sm">shares the +${BONUS_CAP} cap</span></div><div class="card list">${ch.map(g=>goalRow(g,vw)).join('')}</div>`;
  return h}
@@ -861,11 +863,31 @@ function trends(){
  const T=(n,p,o,u)=>{if(!p.length)return`<div class="card"><h3>${n}</h3><p class="muted sm">No readings yet.</p></div>`;const a=p[0].y,z=p.at(-1).y,d=Math.round((z-a)*10)/10,f=o.f||(x=>x+u);return`<div class="card"><h3>${n}</h3><p class="muted sm">${f(z)}${p.length>1?`, ${d===0?'no change':(d<0?'down ':'up ')+f(Math.abs(d))} since the start`:''}${o.goal!=null?`. Goal ${f(o.goal)}`:''}</p>${lineChart([{p,c:o.c}],{...o,f,label:n})}</div>`};
  let h=T('Card balance',balances(),{c:'#1f9d6b',f:money,goal:0,zero:true},'')+T('Weight',wt,{c:'#2f62d0',goal:S.body.goalWeight},' lb')+T('Waist',series(S.body.waist,'waist'),{c:'#2f62d0',goal:S.body.goalWaist},' in');
  return h+T('Chess rating',series(S.body.elo,'elo'),{c:'#8052c4',goal:S.body.goalElo},'')}
+/* What was done on each day in one section. Only daily taps and dated sessions have a date. */
+function doneByDay(k){const out=new Map(),push=(d,t)=>(out.get(d)||out.set(d,[]).get(d)).push(t);
+ for(const[wk,w]of Object.entries(S.weeks))for(const[d,day]of Object.entries(w.days||{}))for(const[key,l]of Object.entries(day)){if(!l.length)continue;
+  if(key.startsWith('ch:')){const c=(S.chals||[]).find(c=>'ch:'+c.id===key);if(c&&c.area===k)push(d,c.name);continue}
+  const g=cfgOf(wk).goals.find(g=>g.id===key||g.pair===key);if(!g||g.cat!==k)continue;
+  const name=g.pair?(key===g.pair?'Stretching':'Strength'):g.name,n=l.reduce((a,b)=>a+b,0);
+  push(d,g.type==='min'||g.type==='gmin'||g.target>20?`${name}, ${n} min`:n>1?`${name}, ${n}`:name)}
+ if(k==='creative')for(const p of pieces())for(const x of p.sessions)if(!x.chk)push(x.date,`${p.name}, ${x.min} min`);
+ return out}
+let cal={k:'',m:'',d:''};
+const calRange=()=>{const dates=Object.values(S.weeks).flatMap(w=>Object.keys(w.days||{})).sort(),a=firstWk().slice(0,7),z=logToday().slice(0,7),lo=dates[0]&&dates[0].slice(0,7)<a?dates[0].slice(0,7):a;return[lo,z>a?z:a]};
+function calHtml(){const{k,m,d}=cal,by=doneByDay(k),[lo,hi]=calRange(),c=CATS[k].c[0],pad=(D(m+'-01').getDay()+6)%7,len=new Date(+m.slice(0,4),+m.slice(5),0).getDate();
+ let cells='MTWTFSS'.split('').map(x=>`<span class="muted sm">${x}</span>`).join('')+'<span></span>'.repeat(pad);
+ for(let i=1;i<=len;i++){const day=m+'-'+String(i).padStart(2,'0'),l=by.get(day)||[];
+  cells+=`<button data-a="calDay" data-x="${day}" aria-pressed="${d===day}" aria-label="${fmt(day)}, ${l.length?l.join(', '):'nothing logged'}"${day===logToday()?' class="now"':''}>${i}<span class="dots">${l.slice(0,4).map(()=>`<i style="background:${c}"></i>`).join('')}</span></button>`}
+ const n=[...by.keys()].filter(x=>x.startsWith(m)).length;
+ return chev('calMove',monthName(m),`${plural(n,'active day')}`,m>lo,m<hi)+`<div class="card"><div class="cal">${cells}</div>${d.startsWith(m)?`<p class="sm mt"><b>${fmt(d,{weekday:'long',month:'short',day:'numeric'})}</b></p>${(by.get(d)||[]).map(t=>`<p class="sm">${esc(t)}</p>`).join('')||'<p class="muted sm">Nothing logged.</p>'}`:'<p class="muted sm mt">Tap a day for details. Only things tapped in Log today and dated glass sessions show here.</p>'}</div>`}
+function drawCal(){const b=$('#calbox');if(b)b.innerHTML=calHtml()}
 function catSheet(k){
+ {const[lo,hi]=calRange(),now=logToday().slice(0,7);let m=rep.mode==='week'?rep.w.slice(0,7):rep.mode==='quarter'?(qOf(now)===rep.q?now:qMonths(rep.q)[0]):rep.m;cal={k,m:m<lo?lo:m>hi?hi:m,d:''}}
  const ev=graded(allWeeks()),m=averageOver([rep.m]).cats[k],q=averageOver(qMonths(qOf(rep.m))).cats[k],y=averageOver(monthsSoFar()).cats[k],hit={};
  for(const e of ev)for(const g of e.core)if(g.cat===k){const h=hit[g.id]??={n:g.name,a:0,b:0};h.b++;if(g.met)h.a++}
  const mv=k==='career'?allWeeks().filter(w=>weekOf(w).v.move&&weekOf(w).v.move_n?.trim()).reverse().slice(0,12):[];
  sheet(head(CATS[k].n)+`<div class="card stats"><div><b>${pc(m)}</b><span>${monthName(rep.m)}</span></div><div><b>${pc(q)}</b><span>${qOf(rep.m).slice(5)}</span></div><div><b>${pc(y)}</b><span>Year</span></div></div>`+
+ `<div id="calbox">${calHtml()}</div>`+
  (ev.length?`<h2>Goals met</h2><div class="card list">${Object.values(hit).map(h=>`<div class="row"><span class="grow">${esc(h.n)}<span class="bar" style="display:block"><i style="width:${h.a/h.b*100}%;background:${CATS[k].c[0]}"></i></span></span><span class="muted sm">${h.a} of ${plural(h.b,'week')}</span></div>`).join('')}</div><h2>By week</h2><div class="card list">${ev.slice(-12).reverse().map(e=>`<div class="row"><span class="grow">Week of ${fmt(e.wk)}</span><span class="muted sm">${pc(e.cats[k])}</span>${badge(letter(e.cats[k],e.cut))}</div>`).join('')}</div>`:'<p class="muted">Finish a check-in to see results here.</p>')+(k==='creative'?timeBy('projects','Motion time by project')+timeBy('tools','Motion time by tool'):'')+(mv.length?`<h2>Career moves</h2><div class="card list">${mv.map(w=>`<div class="row"><span class="grow">${esc(weekOf(w).v.move_n)}<span class="muted sm" style="display:block">Week of ${fmt(w)}</span></span></div>`).join('')}</div>`:''))}
 /* Minutes are split evenly when a week has more than one tag. */
 function timeBy(t,title){const o=tagMinutes(t);
@@ -1137,6 +1159,7 @@ chessSync:()=>chessSync().then(()=>{if($('#flow').open)drawFlow()}),retireProj(x
  weekRun:runSheet,freeTime:freeSheet,freeLen(x){freeMin=+x;freeSheet()},
  goLog(x){if(x==='epics'){closeSheet();tab='glass';render();toTop();return}if(x==='side')return A.side();logBack=0;logSheet();[...$('#sheet').querySelectorAll('.lr')].find(r=>r.dataset.k===x)?.scrollIntoView({block:'center'})},
  parkOpen(x){parkSheet(x)},
+ calMove(x){cal.m=addMonth(cal.m,+x);cal.d='';drawCal()},calDay(x){cal.d=x;drawCal()},
  parkDone(x){const[k,id]=x.split(':');S.parks[k]=parked(k).filter(i=>i.id!==id);save();render();toast('Nice. Cleared from the list.')},
  parkDel(x){const[k,id]=x.split(':');if(confirm('Remove this idea?')){const l=parked(k).filter(i=>i.id!==id);if(k==='glass')S.glass.ideas=l;else S.parks[k]=l;save();render()}},
  debtBy:debtBySheet,balances:balancesSheet,extraPay:extraSheet,undoExtra(x){const e=S.extraPays?.[+x],c=allCards().find(c=>c.id===e?.card);if(c)c.bal=(c.bal||0)+e.amt;if(e)S.extraPays.splice(+x,1);recordBalance();save();extraSheet();render()},
