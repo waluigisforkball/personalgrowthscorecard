@@ -97,6 +97,10 @@ dialog{--bg:#fff;--card:#f1f1f5;--fill:#e4e4ea;--line:#d8d8e0;--edge:#b9b9c4}
 .pad button,.yn button{min-height:66px;border-radius:16px;background:var(--card);font-size:24px;font-weight:600}
 .pad.q button{min-height:52px;font-size:17px}
 .hq{border-bottom:1px solid var(--line);padding:4px 0 16px;margin-bottom:12px}.hq:last-child{border:0;margin:0}.hq>p{margin:0 0 10px;font-size:19px}.hq .two button{min-height:52px;border-radius:14px;background:var(--card);font-size:17px;font-weight:600}.hq button[aria-pressed=true]{background:var(--accent)!important;color:var(--on)}.hq textarea{min-height:56px}
+.logbtn.done{background:linear-gradient(135deg,#1f8a55,#13693f);color:#fff;box-shadow:0 4px 14px rgba(31,138,85,.4)}.logbtn.pop{animation:logpop .6s cubic-bezier(.34,1.56,.64,1)}
+@keyframes logpop{0%{transform:scale(.92);box-shadow:0 0 0 0 rgba(46,190,120,.7)}60%{transform:scale(1.05)}100%{transform:scale(1);box-shadow:0 0 0 14px rgba(46,190,120,0)}}
+@media (prefers-reduced-motion:reduce){.logbtn.pop{animation:none}}
+.seg small{display:block;font-size:12px;font-weight:400;opacity:.75}
 .actions{display:flex;gap:8px;margin-bottom:12px}.actions .logbtn:first-child{flex:1.5}.actions .logbtn{flex:1;margin:0}
 .logbtn{margin:0 0 12px;min-height:44px;font-size:16px}
 .winbtn{display:block;width:100%;background:none;padding:0;margin-bottom:6px}.winbtn span{display:block}
@@ -528,7 +532,7 @@ const toTop=()=>{$('#view').scrollTop=0};
 addEventListener('focusout',()=>setTimeout(()=>{if(!document.activeElement?.matches('input,select,textarea'))window.scrollTo(0,0)},100));
 function sheet(h){const d=$('#sheet');d.innerHTML=h;resheet=null;if(!d.open)d.showModal();d.scrollTop=0;fillPhotos()}
 const closeSheet=()=>$('#sheet').open&&$('#sheet').close();
-$('#sheet').addEventListener('close',()=>{if(tab==='money'&&!$('#flow').open)render()});
+$('#sheet').addEventListener('close',()=>{if(tab==='money'&&!$('#flow').open)render();popLog()});
 const head=t=>`<div class="ftop"><h3 class="grow" style="font-size:22px">${t}</h3><button class="x" data-a="close" aria-label="Close">Close</button></div>`;
 
 /* ---------- This Week ---------- */
@@ -558,8 +562,10 @@ function goalRow(g,wk){return`<button class="row" data-a="goal" data-x="${g.type
 function progressOf(wk){const e=evalWeek(wk),w=cfgOf(wk).weights,cats={};let sum=0,wt=0;
  for(const k of CK){const l=e.core.filter(g=>g.cat===k);if(!l.length)continue;const p=l.reduce((t,g)=>t+g.p*(g.wt||1),0)/l.reduce((t,g)=>t+(g.wt||1),0),cw=w[k]??S.settings.weights[k];cats[k]=p;sum+=p*cw;wt+=cw}
  return{e,cats,all:wt?sum/wt:0}}
-function logButton(){const done=Object.values(weekOf(curWk()).days?.[today()]||{}).some(l=>l.length);
- return`<div class="actions"><button class="btn logbtn" data-a="quickLog">${done?'✓ Logged today':'+ Log today'}</button><button class="btn alt logbtn" data-a="freeTime">Free time</button></div>`}
+let popped='';
+function popLog(){const b=$('.logbtn.done');if(!b||popped===logToday()||$('#sheet').open||$('#flow').open)return;popped=logToday();b.classList.add('pop')}
+function logButton(){const d=logToday(),m=monday(d),done=Object.values(weekOf(m<firstWk()?firstWk():m).days?.[d]||{}).some(l=>l.length)||!!S.dlog[d];
+ return`<div class="actions"><button class="btn logbtn${done?' done':''}" data-a="quickLog">${done?'✓ Logged today':'+ Log today'}</button><button class="btn alt logbtn" data-a="freeTime">Free time</button></div>`}
 /* ---------- Free time: what is worth doing with a spare block ---------- */
 let freeMin=240;
 const mins=n=>n>=60?`${Math.floor(n/60)} hr${n%60?` ${n%60} min`:''}`:`${n} min`;
@@ -624,7 +630,9 @@ function vWeek(){
    Taps add straight into the week's totals, so grading is unchanged. S weeks keep
    days[date][key] = list of amounts added that day, for "today" and Undo. */
 let logBack=0;
-const logDate=()=>add(today(),-logBack);
+/* The logging day runs to 3 am, so a late night still counts as the day it started. */
+const logToday=()=>iso(new Date(Date.now()-3*36e5));
+const logDate=()=>add(logToday(),-logBack);
 const logWk=()=>{const m=monday(logDate());return m<firstWk()?firstWk():m};
 const taps=(wk,k)=>weekOf(wk).days?.[logDate()]?.[k]||[];
 const sumOf=l=>l.reduce((a,b)=>a+b,0);
@@ -659,9 +667,9 @@ function logRow(i,wk){const w=weekOf(wk),today_=taps(wk,i.k),on=today_.length>0,
  const note=i.t==='check'&&on&&noteOn(i.g)?`<textarea data-i="lognote" data-k="${i.k}" aria-label="What did you do? ${esc(i.name)}" placeholder="What did you do? (optional)">${esc(w.v[i.k+'_n'])}</textarea>`:'';
  return`<div class="lr" data-k="${esc(i.k)}" style="--c:${c}"><p><span class="dot" style="background:${c}"></span><b>${esc(i.name)}</b>${full?'<em>✓ target met</em>':''}</p><p class="muted sm">${prog}${!toggle&&on?` · ${sumOf(today_)} ${when}`:''}</p><div class="lb">${btns}</div>${note}</div>`}
 function logSheet(){const d=$('#sheet'),keep=d.open&&d.querySelector('.lr')?d.scrollTop:0,wk=logWk(),left=Math.round((D(add(wk,6))-D(logDate()))/864e5);
- const canY=monday(add(today(),-1))>=firstWk()||today()<firstWk();
- sheet(head('Log '+(logBack?'yesterday':'today'))+(canY?`<div class="seg"><button data-a="logDay" data-x="0" aria-pressed="${!logBack}">Today</button><button data-a="logDay" data-x="1" aria-pressed="${!!logBack}">Yesterday</button></div>`:'')+
-  `<p class="muted sm">${today()<firstWk()?`Your first week starts ${fmt(firstWk())}. Anything you log now counts toward it, so undo test taps.`:`${fmt(logDate(),{weekday:'long',month:'short',day:'numeric'})}. ${left?plural(left,'day')+' left after this one.':'Last day of the week.'}`} Saves as you tap.</p>`+
+ const t=logToday(),canY=monday(add(t,-1))>=firstWk()||t<firstWk(),day=n=>fmt(add(t,-n),{weekday:'short',month:'short',day:'numeric'});
+ sheet(head('Log '+(logBack?'yesterday':'today'))+(canY?`<div class="seg"><button data-a="logDay" data-x="0" aria-pressed="${!logBack}">Today<small>${day(0)}</small></button><button data-a="logDay" data-x="1" aria-pressed="${!!logBack}">Yesterday<small>${day(1)}</small></button></div>`:'')+
+  `<p class="muted sm">${t!==today()?`Still counts as ${fmt(t,{weekday:'long'})} until 3 am. `:''}${t<firstWk()?`Your first week starts ${fmt(firstWk())}. Anything you log now counts toward it, so undo test taps.`:`${fmt(logDate(),{weekday:'long',month:'short',day:'numeric'})}. ${left?plural(left,'day')+' left after this one.':'Last day of the week.'}`} Saves as you tap.</p>`+
   dayRows(wk)+logItems(wk).map(i=>logRow(i,wk)).join(''));d.scrollTop=keep;resheet=logSheet}
 function dayRows(wk){const d=logDate(),g=cfgOf(wk).goals.find(g=>g.type==='units'),row=(c,t,sub,b)=>`<div class="lr" style="--c:${c}"><p><span class="dot" style="background:${c}"></span><b>${t}</b></p><p class="muted sm">${sub}</p>${b}</div>`;
  return row('#8052c4',`Mood ${logBack?'yesterday':'today'}`,'1 is low, 5 is best. Not graded.',moodBtns(d))+(g?row(CATS.health.c[0],`Drinks ${logBack?'yesterday':'today'}`,evalGoal(g,wk).label,drinkBtns(d)):'')}
@@ -1212,7 +1220,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Obj
 $('#flow').addEventListener('close',()=>{if(!$('#flow').open)F=null;render()});
 let sx,sy;$('#flow').addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
 $('#flow').addEventListener('touchend',e=>{if(e.target.closest('input,textarea,select'))return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)<70||Math.abs(dy)>45)return;if(dx>0&&F.i)go(-1);else if(dx<0&&F.steps[F.i]!=='result')go(1)});
-let day=today();addEventListener('online',()=>sync());document.addEventListener('visibilitychange',()=>{if(G&&(!document.hidden||G.dirty))sync();if(!document.hidden&&day!==today()){day=today();if(!$('#flow').open&&!$('#sheet').open){vw=curWk();rep.w=vw;render()}}});
+const dayKey=()=>today()+logToday();let day=dayKey();addEventListener('online',()=>sync());document.addEventListener('visibilitychange',()=>{if(G&&(!document.hidden||G.dirty))sync();if(!document.hidden&&day!==dayKey()){day=dayKey();if(!$('#flow').open&&!$('#sheet').open){vw=curWk();rep.w=vw;render()}}});
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();sync();unsent().then(l=>{photosWaiting=l.length}).catch(()=>{});
