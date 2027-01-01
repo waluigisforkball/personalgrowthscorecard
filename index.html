@@ -241,7 +241,7 @@ let G=(()=>{try{return JSON.parse(localStorage.getItem(GKEY))}catch(e){return nu
 const saveG=()=>{try{G?localStorage.setItem(GKEY,JSON.stringify(G)):localStorage.removeItem(GKEY)}catch(e){}};
 const isObj=o=>o&&typeof o==='object'&&!Array.isArray(o);
 const validData=o=>isObj(o)&&o.v===1&&isObj(o.weeks)&&isObj(o.months)&&isObj(o.settings)&&Array.isArray(o.settings.goals)&&Array.isArray(o.milestones)&&Array.isArray(o.glass?.past)&&Array.isArray(o.glass?.ideas);
-const hasData=o=>!!(o.setup||Object.keys(o.weeks).length||Object.keys(o.months).length||o.glass.current||o.glass.past.length||o.glass.ideas.length||Object.keys(o.dlog||{}).length||o.finished?.length||o.plans?.length||o.chals?.length||Object.values(o.parks||{}).some(l=>l.length));
+const hasData=o=>!!(o.setup||Object.keys(o.weeks).length||Object.keys(o.months).length||o.glass.current||o.glass.hold||o.glass.past.length||o.glass.ideas.length||Object.keys(o.dlog||{}).length||o.finished?.length||o.plans?.length||o.chals?.length||Object.values(o.parks||{}).some(l=>l.length));
 const doneCount=o=>Object.values(o.weeks).filter(w=>w.done).length;
 const b64=b=>{let x='';for(let i=0;i<b.length;i+=8192)x+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(x)},enc=t=>b64(new TextEncoder().encode(t));
 const dec=t=>new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g,'')),c=>c.charCodeAt(0)));
@@ -356,7 +356,10 @@ const limitFor=(wk,base)=>(S.settings.spendSteps||[]).filter(x=>x.from<=wk.slice
 const spendGoal=()=>S.settings.goals.find(g=>g.id==='spend');
 /* A finished week keeps the targets it was graded with, so later edits never rewrite history. */
 const cfgOf=wk=>weekOf(wk).snap||liveCfg(wk);
-const pieces=()=>[S.glass.current,...S.glass.past].filter(Boolean);
+const pieces=()=>[S.glass.current,S.glass.hold,...S.glass.past].filter(Boolean);
+/* A piece on hold: dates in weeks from the hold onward don't count against you. */
+const onHold=p=>p.type==='glass'&&!!S.glass.hold&&S.glass.hold.id===p.piece;
+const heldOff=(p,x)=>onHold(p)&&add(monday(x.due),6)>=S.glass.hold.held;
 const sessionsIn=wk=>pieces().flatMap(p=>p.sessions.map(s=>({...s,piece:p.name}))).filter(s=>(s.date>=wk||wk===firstWk())&&s.date<=add(wk,6));
 const retiredIn=wk=>S.glass.past.some(p=>p.retired&&p.end>=wk&&p.end<=add(wk,6));
 const glassMin=wk=>sessionsIn(wk).reduce((t,s)=>t+s.min,0);
@@ -370,8 +373,8 @@ function setGlassDetail(wk,k,val){const v=week(wk).v,p=S.glass.current;(v.glass_
 const weekOver=d=>add(monday(d),6)<today();
 const graded1=x=>x.due&&!x.skip&&!x.frozen;
 function epicItems(wk){const end=add(wk,6),inWk=d=>d>=wk&&d<=end,r=[];
- for(const p of S.plans||[]){for(const m of p.ms)if(graded1(m)&&inWk(m.due))r.push({key:p.id+':'+m.id,cat:p.cat,name:m.t,epic:p.name,due:m.due,done:m.done,x:m});
-  if(graded1(p)&&inWk(p.due))r.push({key:p.id,cat:p.cat,name:'Finish: '+p.name,epic:p.name,due:p.due,done:p.done,x:p})}
+ for(const p of S.plans||[]){for(const m of p.ms)if(graded1(m)&&inWk(m.due)&&!heldOff(p,m))r.push({key:p.id+':'+m.id,cat:p.cat,name:m.t,epic:p.name,due:m.due,done:m.done,x:m});
+  if(graded1(p)&&inWk(p.due)&&!heldOff(p,p))r.push({key:p.id,cat:p.cat,name:'Finish: '+p.name,epic:p.name,due:p.due,done:p.done,x:p})}
  for(const l of S.planLog||[])if(inWk(l.due))r.push({key:'log:'+l.id,cat:l.cat,name:l.name,epic:l.epic,due:l.due,done:l.done,x:null});
  return r}
 const epicGoals=wk=>epicItems(wk).map(i=>{const met=!!i.done&&i.done<=add(wk,6);return{id:i.key,type:'ms',cat:i.cat,name:i.name,p:met?1:0,score:met?1:0,bar:met?1:0,met,logged:!!i.done,skip:false,label:`${esc(i.epic)}, ${met?'done':'due '+fmt(i.due)}`}});
@@ -385,7 +388,7 @@ const chalGoals=wk=>chalItems(wk).map(c=>{const n=chalDays(c,wk),t=Math.min(c.ta
 function linkPlans(){let changed=false;
  const drop=p=>{for(const m of p.ms)freeze(p,m,m.t);freeze(p,p,'Finish: '+p.name);S.plans=S.plans.filter(y=>y!==p);changed=true};
  for(const p of[...S.plans]){
-  if(p.type==='glass'){const old=S.glass.past.find(x=>x.id===p.piece);if(S.glass.current?.id===p.piece)p.done=null;else if(old?.retired)drop(p);else if(old)p.done=p.done||old.end;else delete p.type}
+  if(p.type==='glass'){const old=S.glass.past.find(x=>x.id===p.piece);if(S.glass.current?.id===p.piece||S.glass.hold?.id===p.piece)p.done=null;else if(old?.retired)drop(p);else if(old)p.done=p.done||old.end;else delete p.type}
   else if(p.type==='design'){
    if(p.project&&S.tags.projects.includes(p.project))p.done=null;
    else if(p.fid){if(!S.finished.some(f=>f.id===p.fid)){if(S.tags.projects.includes(p.was)){p.project=p.was;p.fid=null;p.done=null}else delete p.type}}
@@ -932,7 +935,7 @@ function untouched(p){if(p.done||p.ms.some(m=>m.done))return false;
  if(p.type==='glass'){const g=S.glass.current;return g?.id===p.piece&&!g.sessions.length&&!g.photos?.length}
  if(p.type==='design')return!!p.project&&!tagMinutes('projects').get(p.project)&&!S.proj[p.project]?.stage;return true}
 function epicCard(p){const late=!p.done&&!p.flex&&p.due&&p.due<today(),kind=p.type==='glass'?'Stained glass, ':p.type==='design'?'Digital design, ':'';
- const body=p.done?'':p.type==='glass'&&S.glass.current?.id===p.piece?glassBody():p.type==='design'?designBody(p.project,tagMinutes('projects')):'';
+ const body=p.done?'':onHold(p)?holdBody():p.type==='glass'&&S.glass.current?.id===p.piece?glassBody():p.type==='design'?designBody(p.project,tagMinutes('projects')):'';
  return`<div class="card"><p class="muted sm" style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:${CATS[p.cat].c[0]}"></span>${CATS[p.cat].n}, ${kind}${!p.due?'no date yet':p.flex?'flexible date':'firm deadline'}</p><h3 style="font-size:20px;overflow-wrap:anywhere">${esc(p.name)}</h3><p class="sm ${late?'':'muted'}"${late?' style="color:var(--bad)"':''}>${due1(p,p.flex)}</p>${p.note?`<p class="muted sm mt" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(p.note)}</p>`:''}${body}${epicBar(p)}
  ${p.ms.map(m=>`<div class="row"><input type="checkbox" class="sw" data-c="step" data-x="${p.id}:${m.id}" ${m.done?'checked':''} aria-label="${esc(m.t)}"><span class="grow">${esc(m.t)}<span class="muted sm" style="display:block">${due1(m,p.flex)}</span></span><button class="link" data-a="editStep" data-x="${p.id}:${m.id}">Edit</button></div>`).join('')}
  ${p.done?'':`<details class="mt"><summary class="link">Add a step</summary><form data-f="step" data-x="${p.id}"><label class="f">New step<input name="t" maxlength="80" placeholder="Example: sketch the design"></label><label class="f">Date (optional)<input name="due" type="date"></label><p class="err" hidden></p><button class="btn alt mt">Add step</button></form></details>`}
@@ -962,7 +965,9 @@ function glassBody(){const p=S.glass.current,tot=p.sessions.reduce((t,s)=>t+s.mi
  <div class="stages">${STAGES.map((s,i)=>`<button data-a="stage" data-x="${i}" class="${i<p.stage?'past':i===p.stage?'now':''}" aria-pressed="${i===p.stage}">${s}</button>`).join('')}</div>
  ${p.next?`<div class="next"><p class="muted sm">Next step</p><p>${esc(p.next)}</p></div>`:''}${thumbs('p:'+p.id,p.sessions.flatMap(s=>(s.photos||[]).map(i=>[i,'s:'+s.id])))}<button class="btn mt" data-a="log">Log a session</button><button class="btn alt" data-a="addPhoto" data-x="p:${p.id}">Add a photo</button>${p.stage===6?'<button class="btn alt" data-a="finishPiece">Finish this piece</button>':''}
  ${p.sessions.length?`<details class="mt"><summary class="muted sm">Sessions</summary>${p.sessions.map((s,i)=>({s,i})).sort((a,b)=>a.s.date<b.s.date?1:-1).slice(0,10).map(({s,i})=>`<div class="row"><span class="grow">${fmt(s.date)}, ${s.min} min<span class="muted sm" style="display:block">${STAGES[s.stage]}${s.did?.trim()?'. '+esc(s.did):''}${s.next?.trim()?'. Next: '+esc(s.next):''}</span></span><button class="link" data-a="delSession" data-x="${i}" aria-label="Delete session">Delete</button></div>`).join('')}</details>`:''}
+ ${S.glass.hold?'':'<button class="btn alt mt" data-a="holdPiece">Put on hold</button>'}
  <button class="link mt" data-a="retire" style="color:var(--bad)">Retire ${esc(p.name)}</button>`}
+function holdBody(){const p=S.glass.hold,c=S.glass.current;return`<div class="next"><p class="muted sm">On hold since ${fmt(p.held)}</p><p style="overflow-wrap:anywhere">${esc(p.why)}</p></div>${thumbs('p:'+p.id,p.sessions.flatMap(s=>(s.photos||[]).map(i=>[i,'s:'+s.id])))}<button class="btn mt" data-a="resumePiece">${c?'Swap back to this piece':'Resume'}</button>`}
 const PARKS={glass:'Stained glass',design:'Digital design',health:'Health',money:'Money',career:'Career',home:'Home',other:'Other'};
 const PARKCAT={glass:'creative',design:'creative',health:'health',money:'money',career:'career',home:'home',other:'bonus'};
 const parked=k=>(k==='glass'?S.glass.ideas:S.parks?.[k])||[];
@@ -1190,6 +1195,11 @@ chessSync:()=>chessSync().then(()=>{if($('#flow').open)drawFlow()}),retireProj(x
   const k=p.type||{health:'health',money:'money',career:'career',home:'home'}[p.cat]||'other',i={id:uid(),t:p.name,...(p.note?{note:p.note}:{}),...(p.ms.length?{steps:p.ms.map(m=>m.t).join('\n')}:{}),...(p.cat==='creative'&&!p.type?{cat:'creative'}:{})};
   if(k==='glass'){S.glass.ideas.push(i);S.glass.current=null}else{((S.parks??={})[k]??=[]).push(i);if(k==='design'){S.tags.projects=S.tags.projects.filter(n=>n!==p.project);delete S.proj[p.project]}}
   for(const m of p.ms)freeze(p,m,m.t);freeze(p,p,'Finish: '+p.name);S.plans=S.plans.filter(y=>y!==p);save();render();toast('Back in the parking lot')},
+ holdPiece(){if(!S.glass.current||S.glass.hold)return;sheet(head('Put on hold')+`<p class="muted">No penalty. Its history and photos stay, and you can start another piece. Only one can be on hold.</p><form data-f="hold"><label class="f">What are you waiting on?<input name="why" maxlength="100" placeholder="Example: blue glass"></label><p class="err" hidden></p><button class="btn mt">Put on hold</button></form>`)},
+ resumePiece(){const h=S.glass.hold,c=S.glass.current;if(!h)return;if(c&&!confirm(`Resume ${h.name}? ${c.name} goes on hold.`))return;
+  /* Dates that passed while it waited are forgiven for good. */
+  for(const p of S.plans.filter(onHold))for(const x of[...p.ms,p])if(x.due&&!x.done&&heldOff(p,x)&&weekOver(x.due))x.skip=true;
+  delete h.held;delete h.why;S.glass.current=h;S.glass.hold=c?{...c,held:today(),why:'Swapped out'}:null;save();render()},
  startIdea(x){const i=S.glass.ideas.find(i=>i.id===x);if(!i||S.glass.current)return;S.glass.ideas=S.glass.ideas.filter(y=>y!==i);startPiece(i.t);linkPlans();const e=S.plans.find(p=>p.piece===S.glass.current?.id);if(e){e.note=i.note||'';e.ms=(i.steps||'').split('\n').map(t=>t.trim().slice(0,80)).filter(Boolean).map(t=>({id:uid(),t,due:'',done:null,skip:false}));save()}render();toTop()},
  editGoal(x){x==='spend'?moneySheet():x==='chessElo'?chessSheet():goalSheet(x)},addGoal(){goalSheet('')},delGoal(x){if(confirm('Delete this goal? Finished weeks keep their grades.')){S.settings.goals=S.settings.goals.filter(g=>g.id!==x);refreshSnap();save();closeSheet();render()}},
  openEpics(){tab='glass';render();toTop()},editChal:chalSheet,
@@ -1209,12 +1219,12 @@ chessSync:()=>chessSync().then(()=>{if($('#flow').open)drawFlow()}),retireProj(x
  delChal(x){if(!confirm('Delete this challenge? Grades for weeks already over stay the same.'))return;S.chals.find(c=>c.id===x).removed=today();save();closeSheet();render()},editEpic:epicSheet,editStep:stepSheet,
  tick(k){const{p,m}=findPlan(k),x=m||p,end=add(F.wk,6);if(x.done&&x.done<=end)x.done=null;else x.done=weekDate(F.wk);save();drawFlow();render()},
  doneEpic(x){const{p}=findPlan(x);if(!p.done&&!confirm('Mark this epic as complete?'))return;p.done=p.done?null:today();save();render()},
- delEpic(x){const{p}=findPlan(x),g=p.type==='glass'?[S.glass.current,...S.glass.past].find(y=>y?.id===p.piece):null;
+ delEpic(x){const{p}=findPlan(x),g=p.type==='glass'?pieces().find(y=>y.id===p.piece):null;
   /* Time in a finished week is part of that grade, so such a piece is retired, not erased. */
   if(g?.sessions.some(n=>weekOver(n.date)))return toast('This piece has time in finished weeks. Retire it instead.');
   if(!confirm(`Delete "${p.name}" and everything in it?${p.type==='glass'?' Its sessions are removed too.':''} This can't be undone.`))return;
   for(const m of p.ms)freeze(p,m,m.t);freeze(p,p,'Finish: '+p.name);S.plans=S.plans.filter(y=>y!==p);
-  if(g){if(S.glass.current===g)S.glass.current=null;S.glass.past=S.glass.past.filter(y=>y!==g)}
+  if(g){if(S.glass.current===g)S.glass.current=null;if(S.glass.hold===g)S.glass.hold=null;S.glass.past=S.glass.past.filter(y=>y!==g)}
   if(p.type==='design'){const n=p.project||p.was;if(p.project){S.tags.projects=S.tags.projects.filter(t=>t!==n);delete S.proj[n]}else S.finished=S.finished.filter(f=>f.id!==p.fid)}
   save();closeSheet();render();toast('Deleted')},
  delStep(k){const{p,m}=findPlan(k);if(!confirm('Delete this step? Grades for weeks already over stay the same.'))return;freeze(p,m,m.t);p.ms=p.ms.filter(y=>y!==m);save();closeSheet();render()},
@@ -1262,6 +1272,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Obj
   parkEdit(){const[k,id]=x.split(':'),l=parked(k),i=l.find(i=>i.id===id),t=d.t.trim();if(!t)return fail('Give the idea a name.');if(!i||!PARKS[d.k])return closeSheet();i.t=t;i.note=d.note.trim();i.steps=d.steps.trim();
    if(d.k!==k){if(k==='glass')S.glass.ideas=l.filter(y=>y!==i);else S.parks[k]=l.filter(y=>y!==i);(d.k==='glass'?S.glass.ideas:(S.parks??={})[d.k]??=[]).push(i)}
    if(e.submitter?.value==='epic'){save();render();return epicSheet('',d.k+':'+id)}done();toast('Saved')},
+  hold(){const w=d.why.trim();if(!w)return fail('Add a short note.');linkPlans();S.glass.hold={...S.glass.current,held:today(),why:w};S.glass.current=null;done();toast('On hold')},
   retire(){const w=d.why.trim();if(!w)return fail('Add a short reason.');endPiece({retired:true,why:w});done()},
   debtBy(){if(!d.by||d.by<=today().slice(0,7))return fail('Pick a month after this one.');S.settings.debtBy=d.by;S.payPlan=newPayPlan(d.by);done();toast('Date saved')},
   balances(){for(const c of allCards()){const n=num(d['b_'+c.id]);if(n!=null)c.bal=n}recordBalance();done();toast('Balances updated')},
