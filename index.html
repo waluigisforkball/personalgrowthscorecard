@@ -434,7 +434,9 @@ const graded=ws=>ws.map(evalWeek).filter(e=>e.done&&!e.excused);
 function average(evs){const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
  const o={n:evs.length,pct:mean(evs.map(e=>e.pct)),cats:{}};for(const k of CK)o.cats[k]=mean(evs.map(e=>e.cats[k]).filter(x=>x!=null));return o}
 /* Debt goal: did the card balance fall by the monthly target? Worth half of the month's Money grade. */
-function debtOf(m){const c=S.months[m]?.card,prev=balances().filter(p=>p.k<m).at(-1),t=S.settings.debtTarget;if(c==null||!prev||!t)return null;const drop=prev.y-c;return{drop,met:c===0||drop>=t}}
+/* With a debt-free date, the monthly target comes from that plan. Each month keeps the target it had. */
+const debtTarget=()=>(S.settings.debtBy&&S.payPlan?.pay)||S.settings.debtTarget;
+function debtOf(m){const c=S.months[m]?.card,prev=balances().filter(p=>p.k<m).at(-1),t=S.months[m]?.target??debtTarget();if(c==null||!prev||!t)return null;const drop=prev.y-c;return{drop,t,met:c===0||drop>=t}}
 /* Weight and waist are scored on progress, not on logging. Each counts like one extra week of Health. */
 const isQEnd=m=>+m.slice(5,7)%3===0;
 const progress=(start,now,goal)=>start&&goal&&start!==goal&&now!=null?Math.max(0,Math.min(1,(start-now)/(start-goal))):null;
@@ -455,7 +457,7 @@ const perMonth=i=>i.per==='biweekly'?i.amt*26/12:i.amt;
 const incomeMonthly=()=>(S.budget.inc||[]).reduce((t,i)=>t+perMonth(i),0);
 const billsMonthly=()=>(S.budget.bills||[]).reduce((t,b)=>t+b.amt,0);
 const minsMonthly=()=>(S.budget.cards||[]).reduce((t,c)=>t+(c.min||0),0);
-const leftMonthly=()=>incomeMonthly()-billsMonthly()-minsMonthly()-(S.settings.debtTarget||0);
+const leftMonthly=()=>incomeMonthly()-billsMonthly()-minsMonthly()-(debtTarget()||0);
 const sideNeed=()=>Math.max(0,billsMonthly()+minsMonthly()-incomeMonthly());
 const weeklySpend=()=>Math.max(0,Math.floor(leftMonthly()/(52/12)));
 const potSources=()=>(S.side||[]).filter(s=>s.type!=='stock');
@@ -553,7 +555,7 @@ function banners(){
  if(G?.err)B('Not saving to GitHub',esc(G.err),'github','','Fix');
  if(isIOS&&!standalone&&S.installHint)B('Add to your Home Screen first','Tap Share, then Add to Home Screen. Entries made here in Safari stay in Safari.','hideInstall','','Got it');
  if(!S.setup)B('Set your starting numbers','Weight, waist, card balance and chess rating.','setup','','Start');
- if(S.setup&&(!S.settings.debtTarget||S.settings.goals.some(g=>g.id==='spend'&&g.on&&!limitFor(curWk(),g.target))))B('Set your money targets','A weekly spending limit and a monthly debt goal.','moneyTargets','','Set');
+ if(S.setup&&(!debtTarget()||S.settings.goals.some(g=>g.id==='spend'&&g.on&&!limitFor(curWk(),g.target))))B('Set your money targets','A weekly spending limit and a monthly debt goal.','moneyTargets','','Set');
  if(started&&prev>=firstWk()&&!weekOf(prev).done)B('Last week needs a check-in',`Week of ${fmt(prev)}`,'checkin',prev,'Check in');
  const soonDue=d=>d&&d<=add(today(),30);
  for(const e of S.plans.filter(e=>!e.done&&e.due&&e.due<=add(t,14)))B(esc(e.name),e.due<t?(e.flex?`Target was ${fmt(e.due)}. Pick a new date when ready.`:`Overdue since ${fmt(e.due)}`):`${e.flex?'Target':'Deadline'} ${fmt(e.due)}`,'openEpics','','Open');
@@ -998,7 +1000,7 @@ const tgt=g=>g.type==='rating'?'Rating ends the week higher':g.type==='spend'?(l
 /* Money screen: this week, cards, pay-down plan, monthly picture and side income in one place. */
 function vMoney(){const wk=curWk(),r=S.spendImp,g=spendGoal(),limit=limitFor(wk,g?.target),row=(a,b)=>`<div class="row"><span class="grow">${a}</span><b style="font-weight:600;text-align:right">${b}</b></div>`;
  const spent=weekOf(wk).v.spend??r?.weeks[wk],last=add(wk,-7),ls=weekOf(last).v.spend??r?.weeks[last],ll=limitFor(last,g?.target),mins=minsMonthly();
- let h=`<h1>Money</h1>${debtCard()}<h2>This week</h2><div class="card list">${row('Spent',spent!=null?money(spent):'Import to see it')}${limit?row('Limit',money(limit))+(spent!=null?row(spent>limit?'Over your limit':'Left to spend',money(Math.abs(limit-spent))):''):''}${ls!=null?row('Last week',money(ls)+(ll?` of ${money(ll)}`:'')):''}${r?.pays[wk]?row('Card payments this week',money(r.pays[wk])):''}</div>
+ let h=`<h1>Money</h1>${debtCard()}${debtMonths()}<h2>This week</h2><div class="card list">${row('Spent',spent!=null?money(spent):'Import to see it')}${limit?row('Limit',money(limit))+(spent!=null?row(spent>limit?'Over your limit':'Left to spend',money(Math.abs(limit-spent))):''):''}${ls!=null?row('Last week',money(ls)+(ll?` of ${money(ll)}`:'')):''}${r?.pays[wk]?row('Card payments this week',money(r.pays[wk])):''}</div>
  ${r?`<p class="muted sm mt">Imported through ${fmt(r.through)}.</p>`:''}${importBtn()}<button class="btn alt" data-a="moneyTargets">${limit?'Change limits':'Set your weekly limit'}</button>`;
  const cs=payCards(),m=today().slice(0,7),tot=cs.reduce((t,c)=>t+c.bal,0);
  h+=`<h2>Cards</h2><div class="card list">${cs.map((c,i)=>`<div class="row"><span class="grow">${esc(c.name)}<span class="muted sm" style="display:block">${rateOn(c,m)}%${c.until&&m<=c.until.slice(0,7)?` until ${fmt(c.until)}`:''}, minimum ${money(c.min||0)}${i?'':'. Pay extra here'}</span></span><b style="font-weight:600">${money(c.bal)}</b></div>`).join('')+(cs.length?row('Total',money(tot)):'<div class="row muted">No cards yet. Add them to your budget.</div>')}</div>`;
@@ -1114,7 +1116,7 @@ function paySheet(){const l=payCards(),head_=head('Pay-down plan');
  <label class="f">Extra payment each month<input data-i="pay" id="px" inputmode="decimal" placeholder="$0"></label><label class="f">Cut weekly spending by<input data-i="pay" id="pc" inputmode="decimal" placeholder="$0"></label><label class="f">Be debt free by<input data-i="pay" id="pd" type="month"></label><div id="payout">${payResult(0,0,'')}</div>
  <form data-f="apr" class="mt">${fld('General rate estimate (%)','apr',S.settings.aprEst,NUM)}<p class="err" hidden></p><button class="btn alt mt">Save rate</button></form>`)}
 function moneySheet(){const g=S.settings.goals.find(g=>g.id==='spend');const sg=suggestSteps(),st=S.settings.spendSteps||[],m0=[today(),S.settings.start].sort()[1].slice(0,7),steps=[0,1,2].map(i=>st[i]||{from:addMonth(m0,i),limit:''});
- sheet(head('Money targets')+`${importBtn()}${sg?`<div class="card mt"><p class="sm">A typical recent week: <b>${money(sg.med)}</b></p><p class="muted sm">Suggested: ${sg.steps.map(x=>`${monthName(x.from)} ${money(x.limit)}`).join(', ')}</p><button type="button" class="btn alt mt" data-a="useSteps">Use these limits</button></div>`:''}<form data-f="money" class="mt">${steps.map((x,i)=>fld(i<2?`${monthName(x.from)} weekly limit`:`${monthName(x.from)} onward`,'s'+i,x.limit,NUM+` data-m="${x.from}"`)+`<input type="hidden" name="m${i}" value="${x.from}">`).join('')}${fld('Limit before then (optional)','limit',g?.target,NUM)}<p class="muted sm mt">Everyday spending only. Leave out rent, bills and card payments.${S.budget.inc?.length?` From your monthly budget, about ${money(weeklySpend())} a week is left after bills and debt payments.`:''} <button type="button" class="link" data-a="budget">Edit monthly budget</button></p>${fld('Pay down each month','debt',S.settings.debtTarget,NUM)}<p class="muted sm mt">How much your total card balance should drop each month. It counts like one extra week in that month's Money grade.${debtPerMonth()?` To reach ${money(S.settings.year.card)} by December 31, it takes about ${money(debtPerMonth())} a month, plus any interest.`:''}</p><button class="btn mt">Save</button></form>`)}
+ sheet(head('Money targets')+`${importBtn()}${sg?`<div class="card mt"><p class="sm">A typical recent week: <b>${money(sg.med)}</b></p><p class="muted sm">Suggested: ${sg.steps.map(x=>`${monthName(x.from)} ${money(x.limit)}`).join(', ')}</p><button type="button" class="btn alt mt" data-a="useSteps">Use these limits</button></div>`:''}<form data-f="money" class="mt">${steps.map((x,i)=>fld(i<2?`${monthName(x.from)} weekly limit`:`${monthName(x.from)} onward`,'s'+i,x.limit,NUM+` data-m="${x.from}"`)+`<input type="hidden" name="m${i}" value="${x.from}">`).join('')}${fld('Limit before then (optional)','limit',g?.target,NUM)}<p class="muted sm mt">Everyday spending only. Leave out rent, bills and card payments.${S.budget.inc?.length?` From your monthly budget, about ${money(weeklySpend())} a week is left after bills and debt payments.`:''} <button type="button" class="link" data-a="budget">Edit monthly budget</button></p>${S.settings.debtBy&&S.payPlan?.pay?`<p class="mt"><b>Pay down each month: ${money(S.payPlan.pay)}</b></p>`:fld('Pay down each month','debt',S.settings.debtTarget,NUM)}<p class="muted sm mt">${S.settings.debtBy&&S.payPlan?.pay?'Set by your debt-free date.':'How much your total card balance should drop each month.'} It counts like one extra week in that month's Money grade.${debtPerMonth()?` To reach ${money(S.settings.year.card)} by December 31, it takes about ${money(debtPerMonth())} a month, plus any interest.`:''}</p><button class="btn mt">Save</button></form>`)}
 /* ---------- Debt-free goal ---------- */
 const allCards=()=>S.budget.cards||[];
 const cardTotal=()=>allCards().reduce((t,c)=>t+(c.bal||0),0);
@@ -1135,6 +1137,9 @@ function payStatus(){const by=S.settings.debtBy;if(!by||!allCards().length)retur
  const now=today().slice(0,7),total=cardTotal(),k=monthsApart(p.from,now),f=p.first,pk=monthsApart(f.from,now),should=planTotal(p,Math.max(0,k-1)),need=neededFor(by);
  let eta=null;if(pk>=2){const avg=(f.total-total)/(pk-1);eta=avg>0?addMonth(now,Math.ceil(total/avg)):'never'}
  return{by,total,need,eta,behind:Math.max(0,total-should),late:!need&&total>0,paid:total<.5}}
+/* One line a month, tucked away until tapped. */
+function debtMonths(){const now=today().slice(0,7),l=Object.keys(S.months).sort().map(m=>[m,debtOf(m)]).filter(x=>x[1]);if(!l.length)return'';
+ return`<details class="card mt"><summary style="min-height:44px;display:flex;align-items:center;font-weight:600">Month by month</summary>${l.reverse().map(([m,d])=>`<div class="row"><span class="grow">${monthName(m)} ${m.slice(0,4)}<span class="muted sm" style="display:block">${d.drop<0?'Went up '+money(-d.drop):'Paid down '+money(d.drop)} of ${money(d.t)}</span></span><b style="font-weight:600;color:${d.met?'#1f9d6b':m===now?'var(--muted)':'#d9622b'}">${d.met?'✓':m===now?'So far':'Short '+money(d.t-d.drop)}</b></div>`).join('')}</details>`}
 function debtCard(){const row=(a,b)=>`<div class="row"><span class="grow">${a}</span><b style="font-weight:600;text-align:right">${b}</b></div>`,q=payStatus();
  if(!allCards().length)return'';
  if(!q)return`<h2>Debt free</h2><div class="card"><p class="muted sm">Pick the month you want your cards paid off.</p><button class="btn mt" data-a="debtBy">Pick your date</button></div>`;
@@ -1147,7 +1152,7 @@ function extraSheet(){const l=payCards(),log=(S.extraPays||[]).map((x,i)=>({...x
  sheet(head('Extra payment')+(l.length?`<p class="muted sm">A bonus, tax refund or anything above your usual payment.</p><form data-f="extraPay"><label class="f">Card<select name="card">${selOpts(l.map(c=>[c.id,esc(c.name)]),l[0].id)}</select></label>${fld('Amount','amt','',NUM)}<p class="err" hidden></p><button class="btn mt">Take it off the balance</button></form>`:'<p class="muted">No card balances left.</p>')+
  (log.length?`<h2>Recent</h2><div class="card list">${log.map(x=>`<div class="row"><span class="grow">${esc(x.name)}<span class="muted sm" style="display:block">${fmt(x.date)}</span></span><b style="font-weight:600">${money(x.amt)}</b><button class="link" data-a="undoExtra" data-x="${x.i}">Undo</button></div>`).join('')}</div>`:''))}
 /* Keep this month's total in the monthly record so the report card matches. */
-const recordBalance=()=>{if(today()>=S.settings.start)(S.months[today().slice(0,7)]??={}).card=Math.round(cardTotal())};
+const recordBalance=()=>{if(today()>=S.settings.start){const M=S.months[today().slice(0,7)]??={};M.card=Math.round(cardTotal());if(debtTarget())M.target??=debtTarget()}};
 
 function monthSheet(m){const M=S.months[m]||{},w=weeksInMonth(m).map(weekOf),miss=M.missed??w.filter(x=>x.v.ontime===false).length,nd=M.newDebt??w.some(x=>x.v.nodebt===false);
  sheet(head(monthName(m)+' check-in')+`<form data-f="month" data-x="${m}">${isQEnd(m)?fld('Waist (inches), quarterly','waist',M.waist,NUM):''}${fld('Total card balance','card',M.card,NUM)}${fld('Missed payments','missed',miss,NUM)}<label class="row mt"><span class="grow">Any new card debt</span><input type="checkbox" class="sw" name="newDebt" ${nd?'checked':''}></label>${fld('Chess rating (rapid)','elo',M.elo??S.chess?.rapid,NUM)}<p class="muted sm mt">Leave anything blank. Weight is scored from this month's weigh-ins.</p><button class="btn mt">Save</button></form>`)}
@@ -1269,7 +1274,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Obj
   proj(){const n=d.n.trim();if(!n)return;if(!S.tags.projects.includes(n))S.tags.projects.push(n);done()},
   tag(){const n=d.n.trim();if(!n)return;const l=S.tags[x];if(!l.includes(n))l.push(n);const o=week(F.wk).v[F.steps[F.i].slice(0,-2)+'_d']??={};o[x]=[...new Set([...(o[x]||[]),n])];done()},
   apr(){const n=num(d.apr);if(n==null||n<0||n>60)return fail('Enter a rate between 0 and 60.');S.settings.aprEst=n;save();if($('#sheet').open)paySheet();else{render();toast('Rate saved')}},
-  money(){const l=num(d.limit),t=num(d.debt);S.settings.spendSteps=[0,1,2].map(i=>({from:d['m'+i],limit:num(d['s'+i])})).filter(x=>x.from&&x.limit>0);const g=S.settings.goals.find(g=>g.id==='spend');if(g)g.target=l||null;S.settings.debtTarget=t||null;refreshSnap();done()},
+  money(){const l=num(d.limit),t=num(d.debt);S.settings.spendSteps=[0,1,2].map(i=>({from:d['m'+i],limit:num(d['s'+i])})).filter(x=>x.from&&x.limit>0);const g=S.settings.goals.find(g=>g.id==='spend');if(g)g.target=l||null;if(!(S.settings.debtBy&&S.payPlan?.pay))S.settings.debtTarget=t||null;refreshSnap();done()},
   piece(){const n=d.name.trim();if(!n)return fail('Give it a name.');startPiece(n);done()},
   park(){const t=d.t.trim(),k=d.k;if(t&&PARKS[k]){(k==='glass'?S.glass.ideas:(S.parks??={})[k]??=[]).push({id:uid(),t});done()}},
   parkEdit(){const[k,id]=x.split(':'),l=parked(k),i=l.find(i=>i.id===id),t=d.t.trim();if(!t)return fail('Give the idea a name.');if(!i||!PARKS[d.k])return closeSheet();i.t=t;i.note=d.note.trim();i.steps=d.steps.trim();
@@ -1280,7 +1285,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Obj
   debtBy(){if(!d.by||d.by<=today().slice(0,7))return fail('Pick a month after this one.');S.settings.debtBy=d.by;S.payPlan=newPayPlan(d.by);done();toast('Date saved')},
   balances(){for(const c of allCards()){const n=num(d['b_'+c.id]);if(n!=null)c.bal=n}recordBalance();done();toast('Balances updated')},
   extraPay(){const c=allCards().find(c=>c.id===d.card),n=num(d.amt);if(!c||!n)return fail('Enter an amount.');const amt=Math.min(n,c.bal);c.bal-=amt;(S.extraPays??=[]).push({date:today(),card:c.id,name:c.name,amt});recordBalance();done();toast(`${money(amt)} taken off ${c.name}`)},
-  month(){const o={newDebt:!!d.newDebt,missed:Math.round(num(d.missed)||0)};for(const k of['waist','card','elo']){const n=num(d[k]);if(n!=null)o[k]=n}if(!isQEnd(x)&&S.months[x]?.waist!=null)o.waist=S.months[x].waist;S.months[x]=o;done();toast('Check-in saved')},
+  month(){const o={newDebt:!!d.newDebt,missed:Math.round(num(d.missed)||0)};for(const k of['waist','card','elo']){const n=num(d[k]);if(n!=null)o[k]=n}if(!isQEnd(x)&&S.months[x]?.waist!=null)o.waist=S.months[x].waist;const t=S.months[x]?.target??debtTarget();if(o.card!=null&&t)o.target=t;S.months[x]=o;done();toast('Check-in saved')},
   setup(){S.body={};for(const k in d){const n=num(d[k]);if(n!=null)S.body[k]=n}S.setup=true;done()},
   plan(){const p=S.plans.find(p=>p.id===x),name=(d.name??p?.name??'').trim();if(!name)return fail('Give it a name.');
    if(!p){if(!d.due)return fail('Pick a date.');const type=d.cat==='creative'?d.type:'',n={id:uid(),name,cat:d.cat,flex:d.flex==='1',due:d.due,done:null,note:(d.note||'').trim(),ms:[],skip:weekOver(d.due)};
